@@ -1,6 +1,6 @@
 # Acornsoft THE SENTINEL (BBC Model B)
 
-Modern Python & Rust conversions of Geoff Crammond's groundbreaking 3D strategy title **The Sentinel** for the BBC Micro Model B.
+Modern Python & Rust conversions of Geoff Crammond's groundbreaking 3D strategy title **The Sentinel** for the BBC Micro Model B. built directly from Mark Moxon's fully documented 6502 assembly source code (aviator.bbcelite.com).
 
 ## Structure
 - `PYTHON/`: Modern Python implementation
