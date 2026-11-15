@@ -9,5 +9,5 @@ Faithful recreation of Geoff Crammond's 1986 3D strategy classic, featuring:
 - Interactive 12-button BBC red function key strip, SN76489 sound synthesis, and Experiment Lab
 """
 
-__version__ = "1.0.0"
+__version__ = "0.1.0"
 __author__ = "Geoff Crammond (1986 Original) / Python Conversion"
