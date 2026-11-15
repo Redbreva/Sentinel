@@ -385,6 +385,65 @@ class TestSentinel6502Conversion(unittest.TestCase):
         self.assertTrue(icns_path.exists())
         self.assertEqual(icns_path.read_bytes()[:4], b"icns")
 
+    def test_08_crosshair_sights_exact_perspective_projection_alignment(self) -> None:
+        """
+        Verify that the 3D ray returned by `SentinelGameplay.get_gaze_direction()`
+        projects through `SentinelRenderer._project_point` to the exact screen
+        pixel `(sx, sy)` where `SentinelRenderer._draw_sights` renders the yellow
+        crosshair `+` across off-center sights positions and camera pitch/yaw angles.
+        """
+        import math
+        from sentinel.cpu6502_math import cos_angle, sin_angle
+        from sentinel.renderer import VIEWPORT_H, VIEWPORT_W
+
+        game = SentinelGame(headless=True)
+        sim = game.sim
+        sim.sights_visible = True
+
+        cw, ch = VIEWPORT_W, VIEWPORT_H
+        hud_h = 44
+        center_y = hud_h + (ch - hud_h) // 2
+        fov_scale = cw * 0.92
+
+        for yaw in (0.0, 37.5, 112.0, 215.0):
+            for pitch in (-22.0, -8.0, 0.0, 14.0):
+                for sx_norm in (-0.85, -0.45, 0.0, 0.45, 0.85):
+                    for sy_norm in (-0.75, -0.35, 0.0, 0.35, 0.75):
+                        sim.camera_yaw = yaw
+                        sim.camera_pitch = pitch
+                        sim.sights_x = sx_norm
+                        sim.sights_y = sy_norm
+
+                        dir_x, dir_y, dir_z = sim.get_gaze_direction()
+                        cam_x = sim.player_tx + 0.5
+                        cam_y = sim.player_eye_altitude
+                        cam_z = sim.player_tz + 0.5
+
+                        # Project a 3D point 10 units out along the gaze ray
+                        wx = cam_x + dir_x * 10.0
+                        wy = cam_y + dir_y * 10.0
+                        wz = cam_z + dir_z * 10.0
+
+                        sin_yaw = sin_angle(sim.camera_yaw)
+                        cos_yaw = cos_angle(sim.camera_yaw)
+                        pitch_rad = math.radians(sim.camera_pitch)
+                        sin_pitch = math.sin(pitch_rad)
+                        cos_pitch = math.cos(pitch_rad)
+
+                        proj = game.renderer._project_point(
+                            wx, wy, wz,
+                            cam_x, cam_y, cam_z,
+                            sin_yaw, cos_yaw, sin_pitch, cos_pitch,
+                            cw, ch, center_y, fov_scale,
+                        )
+                        self.assertIsNotNone(proj)
+                        assert proj is not None
+
+                        expected_sx = int(cw * 0.5 + sim.sights_x * (cw * 0.36))
+                        expected_sy = int(center_y - sim.sights_y * (ch * 0.34))
+                        self.assertLessEqual(abs(proj[0] - expected_sx), 1)
+                        self.assertLessEqual(abs(proj[1] - expected_sy), 1)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

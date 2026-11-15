@@ -384,19 +384,52 @@ class SentinelGameplay:
     # 3D Gaze Ray-Casting (`FollowGazeVector`) & Visibility Invariants
     # ------------------------------------------------------------------------
 
+    def get_gaze_direction(self) -> Tuple[float, float, float]:
+        """
+        Compute the exact normalized 3D world-space ray `(dir_x, dir_y, dir_z)` passing
+        through the pixel center `(sx, sy)` of the crosshair sights on screen.
+        This is the exact analytical inverse of `SentinelRenderer._project_point` and
+        `_draw_sights`, ensuring sub-pixel alignment between the yellow crosshair and
+        tile/object selection at every camera yaw, pitch, and crosshair offset.
+        """
+        # In _draw_sights & _project_point:
+        #   sx - cw/2      = sights_x * (0.36 * cw) = (rx / cz) * (0.92 * cw)
+        #   center_y - sy  = sights_y * (0.34 * ch) = (ry / cz) * (0.92 * cw)
+        # where ch / cw = 992 / 1024 = 248 / 256 = 0.96875.
+        if self.sights_visible:
+            rx = self.sights_x * (0.36 / 0.92)
+            ry = self.sights_y * (0.34 * (248.0 / 256.0) / 0.92)
+        else:
+            rx = 0.0
+            ry = 0.0
+        cz = 1.0
+
+        # Inverse pitch rotation around X by +camera_pitch
+        pitch_rad = math.radians(self.camera_pitch)
+        sin_p = math.sin(pitch_rad)
+        cos_p = math.cos(pitch_rad)
+        dy = ry * cos_p + cz * sin_p
+        rz = -ry * sin_p + cz * cos_p
+
+        # Inverse yaw rotation around Y by +camera_yaw
+        sin_y = sin_angle(self.camera_yaw)
+        cos_y = cos_angle(self.camera_yaw)
+        dx = rx * cos_y + rz * sin_y
+        dz = -rx * sin_y + rz * cos_y
+
+        norm = math.sqrt(dx * dx + dy * dy + dz * dz)
+        if norm > 1e-8:
+            return dx / norm, dy / norm, dz / norm
+        return 0.0, 0.0, 1.0
+
     def get_gaze_angles(self) -> Tuple[float, float]:
         """
-        Return `(gaze_yaw_256, gaze_pitch_deg)` combining the camera direction
-        and the current crosshair sight offset (`sights_x`, `sights_y`).
+        Return `(gaze_yaw_256, gaze_pitch_deg)` corresponding to `get_gaze_direction()`.
         """
-        # Viewport horizontal FOV is ~56 degrees (~40 binary angle units)
-        # Viewport vertical FOV is ~44 degrees
-        if self.sights_visible:
-            gaze_yaw = (self.camera_yaw + self.sights_x * 20.0) % 256.0
-            gaze_pitch = self.camera_pitch + self.sights_y * 22.0
-        else:
-            gaze_yaw = self.camera_yaw
-            gaze_pitch = self.camera_pitch
+        dir_x, dir_y, dir_z = self.get_gaze_direction()
+        horiz = math.hypot(dir_x, dir_z)
+        gaze_yaw = atan2_256(dir_x, dir_z)
+        gaze_pitch = math.degrees(math.atan2(dir_y, max(1e-6, horiz)))
         return gaze_yaw, gaze_pitch
 
     def can_see_tile_surface(self, target_tx: int, target_tz: int) -> bool:
@@ -472,25 +505,22 @@ class SentinelGameplay:
             u = rx - tx
             v = rz - tz
             terrain_h = tile.height_at_local(u, v)
-            # Also account for boulders blocking the ray on intermediate tiles
-            stack_h = self.get_stack_surface_altitude(tx, tz) if tile.is_flat else terrain_h
+            # Account for boulders blocking the ray only within their 0.41 radial footprint
+            radial = math.hypot(u - 0.5, v - 0.5)
+            stack_h = self.get_stack_surface_altitude(tx, tz) if (tile.is_flat and radial <= 0.41) else terrain_h
             obstacle_h = max(terrain_h, stack_h)
-            if ry < obstacle_h - 0.08:
+            if ry < obstacle_h - 0.04:
                 return False
         return True
 
     def follow_gaze_vector(self) -> GazeHit:
         """
         Cast a 3D ray from the player's eye `(player_tx + 0.5, player_eye_altitude, player_tz + 0.5)`
-        along `(gaze_yaw, gaze_pitch)` to determine which tile and/or 3D object the sights target.
+        along the exact perspective crosshair direction `get_gaze_direction()` to determine
+        which tile and/or 3D object the sights target.
         Matches `FollowGazeVector` in the 6502 original.
         """
-        gaze_yaw, gaze_pitch = self.get_gaze_angles()
-        pitch_rad = math.radians(gaze_pitch)
-
-        dir_x = sin_angle(gaze_yaw) * math.cos(pitch_rad)
-        dir_z = cos_angle(gaze_yaw) * math.cos(pitch_rad)
-        dir_y = math.sin(pitch_rad)
+        dir_x, dir_y, dir_z = self.get_gaze_direction()
 
         x0 = self.player_tx + 0.5
         y0 = self.player_eye_altitude
@@ -499,11 +529,11 @@ class SentinelGameplay:
         hit_robot: Optional[WorldObject] = None
         hit_pedestal: Optional[WorldObject] = None
 
-        # Step along the ray in fine increments of 0.12 tile units
-        step_size = 0.12
+        # Step along the ray in fine increments of 0.03 tile units for crisp boundary accuracy
+        step_size = 0.03
         max_steps = int(46.0 / step_size)
 
-        for step in range(3, max_steps):
+        for step in range(8, max_steps):
             dist = step * step_size
             rx = x0 + dir_x * dist
             ry = y0 + dir_y * dist
@@ -525,44 +555,78 @@ class SentinelGameplay:
             objs = self.get_objects_on_tile(tx, tz)
             top_obj = objs[-1] if objs else None
 
-            # Check if the ray passes through any 3D object on this tile
+            # Check if the ray passes through any 3D object on this tile within its cylinder
             radial_dist = math.hypot(u - 0.5, v - 0.5)
             for obj in objs:
                 if obj.obj_type == ObjectType.ROBOT and obj.obj_id != self.player_robot_id:
-                    if radial_dist <= 0.44 and obj.base_altitude - 0.15 <= ry <= obj.top_altitude + 0.25:
+                    if radial_dist <= 0.36 and obj.base_altitude - 0.05 <= ry <= obj.top_altitude + 0.10:
                         if hit_robot is None:
                             hit_robot = obj
                 elif obj.obj_type == ObjectType.PEDESTAL:
-                    if radial_dist <= 0.48 and obj.base_altitude - 0.15 <= ry <= obj.top_altitude + 0.35:
+                    if radial_dist <= 0.44 and obj.base_altitude - 0.05 <= ry <= obj.top_altitude + 0.15:
                         if hit_pedestal is None:
                             hit_pedestal = obj
 
-            # If ray intersects the top object on `(tx, tz)` and the player is high enough
-            # to see the base surface of `top_obj`, select this tile/object immediately
-            if (
-                top_obj is not None
-                and radial_dist <= 0.44
-                and top_obj.base_altitude - 0.08 <= ry <= top_obj.top_altitude + 0.12
-                and y0 > top_obj.base_altitude
-                and self.can_see_tile_surface(tx, tz)
-            ):
-                return GazeHit(
-                    hit_valid=True,
-                    tx=tx,
-                    tz=tz,
-                    tile_base_altitude=tile.base_altitude,
-                    tile_is_flat=tile.is_flat,
-                    stack_top_altitude=stack_top,
-                    surface_visible=True,
-                    top_object=top_obj,
-                    hit_robot=hit_robot or (top_obj if top_obj.obj_type == ObjectType.ROBOT else None),
-                    hit_pedestal=hit_pedestal or (top_obj if top_obj.obj_type == ObjectType.PEDESTAL else None),
-                    distance=dist,
-                )
+            # If ray intersects the top object on `(tx, tz)` within its actual 3D footprint
+            # and the player is high enough to see the base surface of `top_obj`:
+            if top_obj is not None:
+                obj_rad = 0.41 if top_obj.obj_type in (ObjectType.BOULDER, ObjectType.PEDESTAL) else 0.35
+                if (
+                    radial_dist <= obj_rad
+                    and top_obj.base_altitude <= ry <= top_obj.top_altitude
+                    and y0 > top_obj.base_altitude
+                    and self.can_see_tile_surface(tx, tz)
+                ):
+                    return GazeHit(
+                        hit_valid=True,
+                        tx=tx,
+                        tz=tz,
+                        tile_base_altitude=tile.base_altitude,
+                        tile_is_flat=tile.is_flat,
+                        stack_top_altitude=stack_top,
+                        surface_visible=True,
+                        top_object=top_obj,
+                        hit_robot=hit_robot or (top_obj if top_obj.obj_type == ObjectType.ROBOT else None),
+                        hit_pedestal=hit_pedestal or (top_obj if top_obj.obj_type == ObjectType.PEDESTAL else None),
+                        distance=dist,
+                    )
 
-            # Check if ray intersects the top of the stack or terrain surface
-            effective_surface = max(terrain_h, stack_top)
-            if ry <= effective_surface + 0.08:
+            # Check if ray intersects a Boulder/Pedestal stack within its 0.41 radial footprint
+            # OR the actual terrain surface `(ry <= terrain_h)`
+            hit_stack_column = (stack_top > terrain_h) and (radial_dist <= 0.41) and (ry <= stack_top)
+            hit_ground = ry <= terrain_h
+            if hit_stack_column or hit_ground:
+                if hit_ground and not hit_stack_column and step > 8:
+                    # Sub-pixel binary search refinement for exact tile boundary intersection
+                    lo = (step - 1) * step_size
+                    hi = dist
+                    for _ in range(7):
+                        mid = 0.5 * (lo + hi)
+                        mx = x0 + dir_x * mid
+                        my = y0 + dir_y * mid
+                        mz = z0 + dir_z * mid
+                        mtx = int(math.floor(mx))
+                        mtz = int(math.floor(mz))
+                        if 0 <= mtx < GRID_TILES and 0 <= mtz < GRID_TILES:
+                            mtile = self.landscape.tiles[mtz][mtx]
+                            mh = mtile.height_at_local(mx - mtx, mz - mtz)
+                            if my <= mh:
+                                hi = mid
+                            else:
+                                lo = mid
+                        else:
+                            hi = mid
+                    dist = hi
+                    rx = x0 + dir_x * dist
+                    ry = y0 + dir_y * dist
+                    rz = z0 + dir_z * dist
+                    tx = max(0, min(GRID_TILES - 1, int(math.floor(rx))))
+                    tz = max(0, min(GRID_TILES - 1, int(math.floor(rz))))
+                    tile = self.landscape.tiles[tz][tx]
+                    stack_top = self.get_stack_surface_altitude(tx, tz)
+                    objs = self.get_objects_on_tile(tx, tz)
+                    top_obj = objs[-1] if objs else None
+
                 surface_vis = (
                     tile.is_flat
                     and (y0 > stack_top)
