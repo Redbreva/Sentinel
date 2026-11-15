@@ -98,6 +98,7 @@ A standalone, native macOS implementation of **Geoff Crammond's groundbreaking 1
   - [`PYTHON/sentinel/key_strip.py`](PYTHON/sentinel/key_strip.py): Interactive 12-button BBC red function key strip (`F1`–`F12`)
   - [`PYTHON/sentinel/game.py`](PYTHON/sentinel/game.py): Top-level state machine & persistent records manager
 - [`SAVES/sentinel_records.json`](SAVES/sentinel_records.json): Persistent unlocked landscape Secret Codes & progression records
+- [`USER_GUIDE.md`](USER_GUIDE.md): Beginner-friendly getting-started guide and Landscape `0000` walkthrough
 - [`CONTROLS.md`](CONTROLS.md): Complete keyboard, function key strip, and gamepad control reference
 - [`CRAMMOND_6502_TO_PYTHON_CONVERSION_GUIDE.md`](CRAMMOND_6502_TO_PYTHON_CONVERSION_GUIDE.md): Architectural dissection and mapping of original 6502 assembly to Python
 - [`PYTHON_TO_RUST_CONVERSION_GUIDE.md`](PYTHON_TO_RUST_CONVERSION_GUIDE.md): Reference guide for porting architecture and logic to Rust
