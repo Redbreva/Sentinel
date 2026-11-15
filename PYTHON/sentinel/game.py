@@ -237,6 +237,10 @@ class SentinelGame:
             self.controller.refresh_joysticks()
             return
 
+        if hasattr(pygame, "CONTROLLERTOUCHPADDOWN") and event.type == pygame.CONTROLLERTOUCHPADDOWN:
+            self._dispatch_gamepad_action("uturn")
+            return
+
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             f_hit = self.key_strip.hit_test(event.pos)
             if f_hit is not None:

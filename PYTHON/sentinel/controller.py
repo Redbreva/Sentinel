@@ -312,55 +312,85 @@ class SentinelController:
     # Discrete Gamepad Action Polling (DualShock / DualSense / Xbox)
     # ------------------------------------------------------------------------
 
+    def _sdl_btn(self, idx: int) -> bool:
+        if self.sdl_ctrl is None:
+            return False
+        try:
+            return bool(self.sdl_ctrl.get_button(idx))
+        except Exception:
+            return False
+
+    def _joy_btn(self, idx: int) -> bool:
+        if self.joystick is None:
+            return False
+        try:
+            if idx < self.joystick.get_numbuttons():
+                return bool(self.joystick.get_button(idx))
+        except Exception:
+            pass
+        return False
+
     def poll_gamepad_actions(self) -> List[str]:
         """
         Poll SDL2 GameController / Joystick buttons and return a list of edge-triggered
         semantic actions pressed on this frame:
-          - `"sights"`     : Cross (PS) / A (Xbox) / L3 (Left Stick Click)
+          - `"sights"`     : Cross (PS) / A (Xbox)
           - `"boulder"`    : Circle (PS) / B (Xbox)
           - `"absorb"`     : Square (PS) / X (Xbox)
           - `"robot"`      : Triangle (PS) / Y (Xbox)
-          - `"tree"`       : Share/Create (PS) / View/Back (Xbox)
+          - `"tree"`       : Create/Share (PS) / View/Back (Xbox)
           - `"transfer"`   : L1 (PS) / LB (Xbox)
           - `"hyperspace"` : R1 (PS) / RB (Xbox)
-          - `"uturn"`      : R3 (Right Stick Click)
+          - `"uturn"`      : Touchpad Click, R3 (Right Stick Click), L3 (Left Stick Click), or Mute/PS Button
           - `"pause"`      : Options (PS) / Menu/Start (Xbox)
         """
         pressed_actions: List[str] = []
         current: Dict[str, bool] = {}
 
         if self.sdl_ctrl is not None:
-            try:
-                # Standard SDL_GameControllerButton indices:
-                # 0:A/Cross, 1:B/Circle, 2:X/Square, 3:Y/Triangle,
-                # 4:Back/Share, 6:Start/Options, 7:LeftStick, 8:RightStick,
-                # 9:LeftShoulder(L1/LB), 10:RightShoulder(R1/RB)
-                current["sights"] = bool(self.sdl_ctrl.get_button(0) or self.sdl_ctrl.get_button(7))
-                current["boulder"] = bool(self.sdl_ctrl.get_button(1))
-                current["absorb"] = bool(self.sdl_ctrl.get_button(2))
-                current["robot"] = bool(self.sdl_ctrl.get_button(3))
-                current["tree"] = bool(self.sdl_ctrl.get_button(4))
-                current["pause"] = bool(self.sdl_ctrl.get_button(6))
-                current["uturn"] = bool(self.sdl_ctrl.get_button(8))
-                current["transfer"] = bool(self.sdl_ctrl.get_button(9))
-                current["hyperspace"] = bool(self.sdl_ctrl.get_button(10))
-            except Exception:
-                pass
+            # Standard SDL_GameControllerButton indices:
+            # 0:A/Cross, 1:B/Circle, 2:X/Square, 3:Y/Triangle,
+            # 4:Back/Create/Share, 5:Guide/PS, 6:Start/Options,
+            # 7:LeftStick(L3), 8:RightStick(R3),
+            # 9:LeftShoulder(L1/LB), 10:RightShoulder(R1/RB),
+            # 15:Misc1(DualSense Mute), 20:Touchpad Click
+            current["sights"] = self._sdl_btn(0)
+            current["boulder"] = self._sdl_btn(1)
+            current["absorb"] = self._sdl_btn(2)
+            current["robot"] = self._sdl_btn(3)
+            current["tree"] = self._sdl_btn(4)
+            current["pause"] = self._sdl_btn(6)
+            current["uturn"] = (
+                self._sdl_btn(7)
+                or self._sdl_btn(8)
+                or self._sdl_btn(5)
+                or self._sdl_btn(15)
+                or self._sdl_btn(20)
+                or self._joy_btn(7)
+                or self._joy_btn(8)
+                or self._joy_btn(13)
+                or self._joy_btn(15)
+                or self._joy_btn(20)
+            )
+            current["transfer"] = self._sdl_btn(9)
+            current["hyperspace"] = self._sdl_btn(10)
         elif self.joystick is not None:
-            try:
-                nb = self.joystick.get_numbuttons()
-                b = lambda idx: bool(self.joystick.get_button(idx)) if idx < nb else False
-                current["sights"] = b(0) or b(7)
-                current["boulder"] = b(1)
-                current["absorb"] = b(2)
-                current["robot"] = b(3)
-                current["tree"] = b(4) or b(8)
-                current["transfer"] = b(9) or b(4)
-                current["hyperspace"] = b(10) or b(5)
-                current["uturn"] = b(11) or b(6)
-                current["pause"] = b(6) or b(7)
-            except Exception:
-                pass
+            current["sights"] = self._joy_btn(0)
+            current["boulder"] = self._joy_btn(1)
+            current["absorb"] = self._joy_btn(2)
+            current["robot"] = self._joy_btn(3)
+            current["tree"] = self._joy_btn(4) or self._joy_btn(8)
+            current["transfer"] = self._joy_btn(9) or self._joy_btn(4)
+            current["hyperspace"] = self._joy_btn(10) or self._joy_btn(5)
+            current["uturn"] = (
+                self._joy_btn(7)
+                or self._joy_btn(8)
+                or self._joy_btn(11)
+                or self._joy_btn(13)
+                or self._joy_btn(15)
+                or self._joy_btn(20)
+            )
+            current["pause"] = self._joy_btn(6)
 
         for act, is_down in current.items():
             was_down = self._prev_buttons.get(act, False)

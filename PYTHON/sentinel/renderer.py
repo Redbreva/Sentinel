@@ -24,7 +24,7 @@ from .cpu6502_math import cos_angle, sin_angle
 from .font import BBCFont
 from .gameplay import GazeHit, SentinelGameplay
 from .landscape import GRID_TILES, ObjectType, TileInfo, WorldObject
-from .objects3d import OBJECT_BLUEPRINTS
+from .objects3d import OBJECT_BLUEPRINTS, OBJECT_BLUEPRINTS_HIRES
 
 
 LOGICAL_W: int = 256
@@ -364,11 +364,13 @@ class SentinelRenderer:
         pal: Tuple[Tuple[int, int, int], Tuple[int, int, int], Tuple[int, int, int], Tuple[int, int, int]],
         hires: bool,
     ) -> None:
-        blueprint = OBJECT_BLUEPRINTS.get(obj.obj_type)
+        blueprint = (OBJECT_BLUEPRINTS_HIRES if hires else OBJECT_BLUEPRINTS).get(obj.obj_type)
         if blueprint is None:
             return
 
-        w_verts = blueprint.world_vertices(obj.tx + 0.5, obj.base_altitude, obj.tz + 0.5, obj.yaw)
+        cx_obj = obj.tx + 0.5
+        cz_obj = obj.tz + 0.5
+        w_verts = blueprint.world_vertices(cx_obj, obj.base_altitude, cz_obj, obj.yaw)
         proj_verts: List[Optional[Tuple[int, int, float]]] = [
             self._project_point(
                 vx, vy, vz,
@@ -378,8 +380,11 @@ class SentinelRenderer:
             for (vx, vy, vz) in w_verts
         ]
 
+        sky_col, col1, col2, col3 = pal
+        role_map = {0: sky_col, 1: col1, 2: col2, 3: col3}
+
         # Sort object polygons back-to-front by average projected depth
-        poly_list: List[Tuple[float, List[Tuple[int, int]], int, bool]] = []
+        poly_list: List[Tuple[float, List[Tuple[int, int]], Tuple[int, int, int], Tuple[int, int, int]]] = []
         for poly in blueprint.polygons:
             pts_2d: List[Tuple[int, int]] = []
             depth_sum = 0.0
@@ -391,26 +396,66 @@ class SentinelRenderer:
                     break
                 pts_2d.append((pv[0], pv[1]))
                 depth_sum += pv[2]
-            if valid and len(pts_2d) >= 3:
-                avg_depth = depth_sum / float(len(pts_2d))
-                poly_list.append((avg_depth, pts_2d, poly.colour_role, poly.is_front_face))
+            if not valid or len(pts_2d) < 3:
+                continue
+
+            avg_depth = depth_sum / float(len(pts_2d))
+
+            if hires and poly.hires_rgb is not None:
+                # Compute 3D surface normal of this panel in world space for smooth gradient shading
+                v0 = w_verts[poly.vertex_indices[0]]
+                v1 = w_verts[poly.vertex_indices[1]]
+                v2 = w_verts[poly.vertex_indices[2]]
+                e1x, e1y, e1z = v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2]
+                e2x, e2y, e2z = v2[0] - v0[0], v2[1] - v0[1], v2[2] - v0[2]
+                nx = e1y * e2z - e1z * e2y
+                ny = e1z * e2x - e1x * e2z
+                nz = e1x * e2y - e1y * e2x
+                n_len = math.sqrt(nx * nx + ny * ny + nz * nz)
+                if n_len > 1e-6:
+                    nx /= n_len
+                    ny /= n_len
+                    nz /= n_len
+                    # Ensure normal points outward from object center axis
+                    mx = (v0[0] + v1[0] + v2[0]) / 3.0 - cx_obj
+                    my = (v0[1] + v1[1] + v2[1]) / 3.0 - obj.base_altitude
+                    mz = (v0[2] + v1[2] + v2[2]) / 3.0 - cz_obj
+                    if mx * nx + my * ny + mz * nz < 0.0:
+                        nx, ny, nz = -nx, -ny, -nz
+                else:
+                    nx, ny, nz = 0.0, 1.0, 0.0
+
+                # Directional sunlight + vertical sky hemisphere gradient
+                sun_dot = nx * 0.56 + ny * 0.66 - nz * 0.50
+                shade = max(0.46, min(1.24, 0.76 + 0.36 * sun_dot + 0.08 * ny))
+
+                base_rgb = poly.hires_rgb
+                if poly.is_front_face and obj.target_locked:
+                    base_rgb = (255, 240, 90)
+
+                r = max(0, min(255, int(base_rgb[0] * shade)))
+                g = max(0, min(255, int(base_rgb[1] * shade)))
+                b = max(0, min(255, int(base_rgb[2] * shade)))
+                fill_col = (r, g, b)
+                edge_col = (int(r * 0.80), int(g * 0.80), int(b * 0.80))
+            else:
+                fill_col = role_map.get(poly.colour_role, col3)
+                if poly.is_front_face and obj.target_locked:
+                    fill_col = col1
+                edge_col = sky_col
+
+            poly_list.append((avg_depth, pts_2d, fill_col, edge_col))
 
         poly_list.sort(key=lambda item: item[0], reverse=True)
 
-        sky_col, col1, col2, col3 = pal
-        role_map = {0: sky_col, 1: col1, 2: col2, 3: col3}
-
-        for _, pts_2d, role, is_front in poly_list:
+        for _, pts_2d, fill_col, edge_col in poly_list:
             # Dither dissolve effect when creating/absorbing an object
             if obj.dither_progress > 0.0:
                 if self._rng.random() < obj.dither_progress * 0.55:
                     continue
 
-            fill_col = role_map.get(role, col3)
-            if is_front and obj.target_locked:
-                fill_col = col1
             pygame.draw.polygon(canvas, fill_col, pts_2d)
-            pygame.draw.polygon(canvas, sky_col, pts_2d, 1)
+            pygame.draw.polygon(canvas, edge_col, pts_2d, 1)
 
     def _draw_sights(
         self,
@@ -474,25 +519,34 @@ class SentinelRenderer:
             self._draw_energy_icon(canvas, "tree", ix, iy, pal, hires)
             ix += step_x
 
-        # 2. Draw Exposure / Scanner Static Box on Top-Right
+        # 2. Draw Exposure / Scanner Static Box on Top-Right (`UpdateScannerBox` in 6502):
+        #    - exposure_level == 0 (SAFE): Clear dark box
+        #    - exposure_level == 1 (PARTIAL / HEAD SEEN): Bottom-half static speckles
+        #    - exposure_level == 2 (LOCKED ON / DRAINING): Full-box static speckles
         scan_w = 64 if hires else 22
         scan_h = 28 if hires else 11
         scan_x = cw - scan_w - (10 if hires else 3)
         scan_y = 8 if hires else 2
         scan_rect = pygame.Rect(scan_x, scan_y, scan_w, scan_h)
-        border_col = col1 if sim.exposure_level < 2 else col3
+        border_col = col1 if sim.exposure_level < 2 else (255, 65, 55) if hires else col3
         pygame.draw.rect(canvas, (10, 10, 16), scan_rect)
         pygame.draw.rect(canvas, border_col, scan_rect, 2 if hires else 1)
 
         if sim.exposure_level > 0:
-            # Draw random static speckles inside the scanner box
-            density = 0.22 if sim.exposure_level == 1 else 0.65
+            density = 0.38 if sim.exposure_level == 1 else 0.65
             dot_size = 2 if hires else 1
-            for py in range(scan_rect.top + 2, scan_rect.bottom - 2, dot_size):
+            # In authentic 1986 Sentinel, partial exposure (level 1) fills only the bottom half!
+            start_y = (scan_rect.centery) if sim.exposure_level == 1 else (scan_rect.top + 2)
+            for py in range(start_y, scan_rect.bottom - 2, dot_size):
                 for px in range(scan_rect.left + 2, scan_rect.right - 2, dot_size):
                     if self._rng.random() < density:
                         c = col1 if self._rng.random() < 0.6 else col3
                         canvas.fill(c, (px, py, dot_size, dot_size))
+
+        if hires:
+            exp_lbl = "SAFE" if sim.exposure_level == 0 else ("EXPOSED" if sim.exposure_level == 1 else "DRAIN!")
+            exp_col = (140, 210, 155) if sim.exposure_level == 0 else ((255, 215, 70) if sim.exposure_level == 1 else (255, 85, 75))
+            self.font.draw_hires_text(canvas, exp_lbl, scan_x - 8, 15, color=exp_col, size=12, right_align=True)
 
         # 3. Center HUD Telemetry (Landscape #, Energy Total, Altitude, Aim Sensitivity, Training Mode)
         if hires:
@@ -572,29 +626,38 @@ class SentinelRenderer:
         pal: Tuple[Tuple[int, int, int], Tuple[int, int, int], Tuple[int, int, int], Tuple[int, int, int]],
         hires: bool,
     ) -> None:
-        """Draw miniature 1986 HUD icon for Golden Robot (15), Robot (3), Boulder (2), or Tree (1)."""
+        """Draw miniature HUD icon for Golden Robot (15), Robot (3), Boulder (2), or Tree (1)."""
         _, col1, col2, col3 = pal
         s = 3 if hires else 1
         if kind == "golden_robot":
-            # Crown + shoulders + base in bright accent col1 + col3
+            body_c = (250, 208, 68) if hires else col1
+            visor_c = (255, 80, 60) if hires else col3
             pygame.draw.polygon(
                 canvas,
-                col1,
+                body_c,
                 [(x + 3 * s, y), (x + 6 * s, y + 3 * s), (x + 4 * s, y + 10 * s), (x + 2 * s, y + 10 * s), (x, y + 3 * s)],
             )
-            pygame.draw.rect(canvas, col3, (x + 2 * s, y + 2 * s, 2 * s, 2 * s))
+            pygame.draw.rect(canvas, visor_c, (x + 2 * s, y + 2 * s, 2 * s, 2 * s))
         elif kind == "robot":
+            body_c = (192, 206, 224) if hires else col3
+            visor_c = (40, 225, 255) if hires else col1
             pygame.draw.polygon(
                 canvas,
-                col3,
+                body_c,
                 [(x + 3 * s, y + 1 * s), (x + 6 * s, y + 4 * s), (x + 4 * s, y + 10 * s), (x + 2 * s, y + 10 * s), (x, y + 4 * s)],
             )
+            if hires:
+                pygame.draw.rect(canvas, visor_c, (x + 2 * s, y + 3 * s, 2 * s, 2 * s))
         elif kind == "boulder":
-            pygame.draw.rect(canvas, col2, (x, y + 4 * s, 6 * s, 6 * s))
-            pygame.draw.line(canvas, col1, (x, y + 4 * s), (x + 6 * s, y + 4 * s), s)
+            rock_c = (166, 128, 90) if hires else col2
+            top_c = (208, 172, 130) if hires else col1
+            pygame.draw.rect(canvas, rock_c, (x, y + 4 * s, 6 * s, 6 * s))
+            pygame.draw.line(canvas, top_c, (x, y + 4 * s), (x + 6 * s, y + 4 * s), s)
         elif kind == "tree":
-            pygame.draw.polygon(canvas, col2, [(x + 3 * s, y + 1 * s), (x + 6 * s, y + 7 * s), (x, y + 7 * s)])
-            pygame.draw.rect(canvas, col3, (x + 2 * s, y + 7 * s, 2 * s, 3 * s))
+            leaf_c = (56, 178, 68) if hires else col2
+            trunk_c = (124, 78, 40) if hires else col3
+            pygame.draw.polygon(canvas, leaf_c, [(x + 3 * s, y + 1 * s), (x + 6 * s, y + 7 * s), (x, y + 7 * s)])
+            pygame.draw.rect(canvas, trunk_c, (x + 2 * s, y + 7 * s, 2 * s, 3 * s))
 
     def _draw_pause_overlay(
         self,

@@ -59,12 +59,12 @@ Full USB and Bluetooth support via SDL2 GameController (`pygame._sdl2.controller
 | **D-Pad** | Gentle `0.40×` precision nudge for fine single-tile targeting |
 | **`L2` / `LT` Trigger (Analog)** | Proportional Fine-Aim Precision Damper (slows stick movement down to `30%`) |
 | **`R2` / `RT` Trigger (Analog)** | Proportional Fast-Pan Boost (accelerates stick panning up to `150%`) |
-| **`Cross` (PS) / `A` (Xbox) / `L3`** | Toggle Crosshair Sights (`SPACE`) / Confirm Menu |
+| **`Cross` (PS) / `A` (Xbox)** | Toggle Crosshair Sights (`SPACE`) / Confirm Menu |
 | **`Square` (PS) / `X` (Xbox)** | Absorb Targeted Object (`A`) |
 | **`Circle` (PS) / `B` (Xbox)** | Create Boulder (`B`, `-2` Energy) |
 | **`Triangle` (PS) / `Y` (Xbox)** | Create Robot (`R`, `-3` Energy) |
-| **`Share` (PS) / `View` (Xbox)** | Create Tree (`T`, `-1` Energy) |
+| **`Create/Share` (PS) / `View` (Xbox)** | Create Tree (`T`, `-1` Energy) |
 | **`L1` (PS) / `LB` (Xbox)** | Transfer Consciousness (`Q`) |
 | **`R1` (PS) / `RB` (Xbox)** | Hyperspace (`H`, `-3` Energy) |
-| **`R3` (Right Stick Click)** | 180° U-Turn (`U`) |
+| **Touchpad Click/Tap, `R3` / `L3` (Push Stick Down), or Mute Button** | 180° U-Turn (`U`) |
 | **`Options` (PS) / `Menu` (Xbox)** | Pause / Resume (`P`) |

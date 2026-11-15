@@ -44,7 +44,7 @@ from sentinel.landscape import (
     get_landscape_secret_code,
     verify_secret_code,
 )
-from sentinel.objects3d import OBJECT_BLUEPRINTS
+from sentinel.objects3d import OBJECT_BLUEPRINTS, OBJECT_BLUEPRINTS_HIRES
 
 
 class TestSentinel6502Conversion(unittest.TestCase):
@@ -264,11 +264,18 @@ class TestSentinel6502Conversion(unittest.TestCase):
         self.assertEqual(short_controller_name("Sony Interactive Entertainment DualSense Wireless Controller"), "PS5 DUALSENSE")
         self.assertEqual(short_controller_name("Xbox Series X Controller"), "XBOX CONTROLLER")
 
-        # Verify all 7 3D polar blueprints produce valid world geometry
+        # Verify all 7 3D polar blueprints (BBC 1986 and Hi-Res multi-panel) produce valid world geometry
         for obj_type, bp in OBJECT_BLUEPRINTS.items():
             verts = bp.world_vertices(5.5, 3.0, 5.5, 64.0)
             self.assertEqual(len(verts), len(bp.vertices))
             self.assertGreater(len(bp.polygons), 0)
+
+        for obj_type, bp_hr in OBJECT_BLUEPRINTS_HIRES.items():
+            verts_hr = bp_hr.world_vertices(5.5, 3.0, 5.5, 64.0)
+            self.assertEqual(len(verts_hr), len(bp_hr.vertices))
+            self.assertGreaterEqual(len(bp_hr.polygons), 60)
+            for poly in bp_hr.polygons:
+                self.assertIsNotNone(poly.hires_rgb)
 
         # Run headless game state rendering checks (BBC 1986 Mode 5 + Native Hi-Res Mode)
         game = SentinelGame(headless=True)

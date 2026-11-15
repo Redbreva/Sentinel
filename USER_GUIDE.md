@@ -173,4 +173,4 @@ Plug in or pair a **Sony DualShock 4**, **PS5 DualSense**, or **Xbox Wireless Co
   - **`Share` (PS) / `View` (Xbox)**: Create Tree (`T`)
   - **`L1` / `LB`**: Transfer Consciousness (`Q`)
   - **`R1` / `RB`**: Hyperspace (`H`)
-  - **`R3` (Right Stick Click)**: 180° U-Turn (`U`)
+  - **Touchpad Click/Tap, `R3` / `L3` (Press Thumbstick Straight Down), or Mute Button**: 180° U-Turn (`U`)
