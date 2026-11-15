@@ -1,230 +1,281 @@
 """
 Procedural App Icon Generator for Acornsoft THE SENTINEL (macOS Dock & Finder .icns).
 
-Renders a crisp 3D Sentinel monolith standing atop its golden Pedestal on a
+Renders the Hi-Res multi-panel 3D Sentinel (`OBJECT_BLUEPRINTS_HIRES[ObjectType.SENTINEL]`,
+128 panels) standing atop its sculpted Pedestal (`OBJECT_BLUEPRINTS_HIRES[ObjectType.PEDESTAL]`,
+96 panels) with 3D surface-normal directional sunlight shading on a perspective
 checkerboard plateau inside a rounded macOS squircle badge.
 """
 
 from __future__ import annotations
+import math
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional, Tuple
 import pygame
+
+from .landscape import ObjectType
+from .objects3d import OBJECT_BLUEPRINTS_HIRES, ObjectBlueprint
+
+
+def _project_icon_point(
+    wx: float,
+    wy: float,
+    wz: float,
+    cam_x: float,
+    cam_y: float,
+    cam_z: float,
+    sin_pitch: float,
+    cos_pitch: float,
+    cx: float,
+    cy: float,
+    fov_scale: float,
+) -> Optional[Tuple[int, int, float]]:
+    """Project a 3D point `(wx, wy, wz)` onto the icon canvas."""
+    dx = wx - cam_x
+    dy = wy - cam_y
+    dz = wz - cam_z
+
+    ry = dy * cos_pitch - dz * sin_pitch
+    cz = dy * sin_pitch + dz * cos_pitch
+    if cz < 0.25:
+        return None
+
+    inv_z = fov_scale / cz
+    sx = int(round(cx + dx * inv_z))
+    sy = int(round(cy - ry * inv_z))
+    return (sx, sy, cz)
+
+
+def _render_hires_blueprint_on_icon(
+    surf: pygame.Surface,
+    blueprint: ObjectBlueprint,
+    cx_obj: float,
+    base_y: float,
+    cz_obj: float,
+    obj_yaw: float,
+    cam_x: float,
+    cam_y: float,
+    cam_z: float,
+    sin_pitch: float,
+    cos_pitch: float,
+    screen_cx: float,
+    screen_cy: float,
+    fov_scale: float,
+    target_locked: bool = False,
+) -> None:
+    """
+    Project and render a Hi-Res 3D `ObjectBlueprint` with 3D surface-normal
+    directional sunlight and sky-hemisphere gradient shading onto `surf`.
+    """
+    w_verts = blueprint.world_vertices(cx_obj, base_y, cz_obj, obj_yaw)
+    proj_verts = [
+        _project_icon_point(
+            vx, vy, vz,
+            cam_x, cam_y, cam_z,
+            sin_pitch, cos_pitch,
+            screen_cx, screen_cy, fov_scale,
+        )
+        for (vx, vy, vz) in w_verts
+    ]
+
+    poly_list: List[Tuple[float, List[Tuple[int, int]], Tuple[int, int, int, int], Tuple[int, int, int, int]]] = []
+    for poly in blueprint.polygons:
+        pts_2d: List[Tuple[int, int]] = []
+        depth_sum = 0.0
+        valid = True
+        for v_idx in poly.vertex_indices:
+            pv = proj_verts[v_idx]
+            if pv is None:
+                valid = False
+                break
+            pts_2d.append((pv[0], pv[1]))
+            depth_sum += pv[2]
+        if not valid or len(pts_2d) < 3:
+            continue
+
+        avg_depth = depth_sum / float(len(pts_2d))
+
+        v0 = w_verts[poly.vertex_indices[0]]
+        v1 = w_verts[poly.vertex_indices[1]]
+        v2 = w_verts[poly.vertex_indices[2]]
+        e1x, e1y, e1z = v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2]
+        e2x, e2y, e2z = v2[0] - v0[0], v2[1] - v0[1], v2[2] - v0[2]
+        nx = e1y * e2z - e1z * e2y
+        ny = e1z * e2x - e1x * e2z
+        nz = e1x * e2y - e1y * e2x
+        n_len = math.sqrt(nx * nx + ny * ny + nz * nz)
+        if n_len > 1e-6:
+            nx /= n_len
+            ny /= n_len
+            nz /= n_len
+            mx = (v0[0] + v1[0] + v2[0]) / 3.0 - cx_obj
+            my = (v0[1] + v1[1] + v2[1]) / 3.0 - base_y
+            mz = (v0[2] + v1[2] + v2[2]) / 3.0 - cz_obj
+            if mx * nx + my * ny + mz * nz < 0.0:
+                nx, ny, nz = -nx, -ny, -nz
+        else:
+            nx, ny, nz = 0.0, 1.0, 0.0
+
+        # Warm dramatic key light from upper-left front + subtle rim lift
+        sun_dot = -nx * 0.58 + ny * 0.54 - nz * 0.61
+        shade = max(0.45, min(1.30, 0.78 + 0.40 * sun_dot + 0.08 * ny))
+
+        base_rgb = poly.hires_rgb or (220, 180, 70)
+        if poly.is_front_face and target_locked:
+            base_rgb = (255, 236, 75)
+
+        r = max(0, min(255, int(base_rgb[0] * shade)))
+        g = max(0, min(255, int(base_rgb[1] * shade)))
+        b = max(0, min(255, int(base_rgb[2] * shade)))
+        fill_col = (r, g, b, 255)
+        edge_col = (int(r * 0.78), int(g * 0.78), int(b * 0.78), 255)
+        poly_list.append((avg_depth, pts_2d, fill_col, edge_col))
+
+    poly_list.sort(key=lambda item: item[0], reverse=True)
+    for _, pts_2d, fill_col, edge_col in poly_list:
+        pygame.draw.polygon(surf, fill_col, pts_2d)
+        pygame.draw.polygon(surf, edge_col, pts_2d, 1)
 
 
 def create_app_icon_surface(size: int = 512) -> pygame.Surface:
     """
-    Render a `size x size` RGBA `pygame.Surface` featuring The Sentinel atop its
-    Pedestal on a retro-futuristic BBC Micro squircle badge.
+    Render a `size x size` RGBA `pygame.Surface` featuring the Hi-Res multi-panel
+    3D Sentinel atop its sculpted Pedestal on a checkerboard plateau inside a
+    rounded macOS squircle badge.
     """
-    surf = pygame.Surface((size, size), pygame.SRCALPHA, 32)
+    # Render at 2x supersampled resolution (minimum 512) and smoothscale down for crisp anti-aliased edges
+    work_size = max(512, size * 2) if size <= 512 else size
+    surf = pygame.Surface((work_size, work_size), pygame.SRCALPHA, 32)
     surf.fill((0, 0, 0, 0))
 
-    s = size / 512.0
+    s = work_size / 512.0
     pad = int(28 * s)
-    badge_rect = pygame.Rect(pad, pad, size - 2 * pad, size - 2 * pad)
+    badge_rect = pygame.Rect(pad, pad, work_size - 2 * pad, work_size - 2 * pad)
     radius = int(96 * s)
 
-    # 1. Outer drop shadow & dark midnight-indigo squircle base
+    # 1. Outer drop shadow & deep midnight-indigo squircle base
     shadow_rect = badge_rect.move(0, int(8 * s))
-    pygame.draw.rect(surf, (0, 0, 0, 160), shadow_rect, border_radius=radius)
-    pygame.draw.rect(surf, (8, 12, 42, 255), badge_rect, border_radius=radius)
+    pygame.draw.rect(surf, (0, 0, 0, 165), shadow_rect, border_radius=radius)
+    pygame.draw.rect(surf, (6, 10, 34, 255), badge_rect, border_radius=radius)
 
-    # 2. Inner horizon glow bands
+    # 2. Inner deep-space horizon panel with subtle atmospheric glow (clipped to squircle)
     inner_rect = badge_rect.inflate(-int(16 * s), -int(16 * s))
-    pygame.draw.rect(surf, (14, 22, 68, 255), inner_rect, border_radius=int(84 * s))
+    inner_radius = int(84 * s)
 
-    # 3. Perspective checkerboard plateau at the base of the badge
-    cx = size // 2
-    base_y = int(406 * s)
-    plateau_pts = [
-        (cx - int(176 * s), base_y),
-        (cx - int(96 * s), int(336 * s)),
-        (cx + int(96 * s), int(336 * s)),
-        (cx + int(176 * s), base_y),
-    ]
-    pygame.draw.polygon(surf, (0, 165, 185, 255), plateau_pts)
-    pygame.draw.polygon(surf, (0, 240, 255, 255), plateau_pts, max(2, int(3 * s)))
+    scene_surf = pygame.Surface((work_size, work_size), pygame.SRCALPHA, 32)
+    scene_surf.fill((10, 18, 52, 255))
 
-    # Checkerboard tiles on the plateau
-    tile_left = [
-        (cx - int(176 * s), base_y),
-        (cx - int(96 * s), int(336 * s)),
-        (cx, int(336 * s)),
-        (cx, base_y),
-    ]
-    pygame.draw.polygon(surf, (215, 42, 42, 255), tile_left)
-    pygame.draw.line(surf, (8, 12, 42, 255), (cx, int(336 * s)), (cx, base_y), max(2, int(3 * s)))
-
-    # 4. Golden Octagonal Pedestal (Dais)
-    ped_bot = int(376 * s)
-    ped_top = int(306 * s)
-    # Left pedestal facet (Yellow)
-    pygame.draw.polygon(
-        surf,
-        (255, 230, 20, 255),
-        [
-            (cx - int(112 * s), ped_bot),
-            (cx - int(92 * s), ped_top),
-            (cx - int(28 * s), ped_top + int(8 * s)),
-            (cx - int(34 * s), ped_bot + int(10 * s)),
-        ],
-    )
-    # Center pedestal facet (Red)
-    pygame.draw.polygon(
-        surf,
-        (235, 52, 42, 255),
-        [
-            (cx - int(34 * s), ped_bot + int(10 * s)),
-            (cx - int(28 * s), ped_top + int(8 * s)),
-            (cx + int(28 * s), ped_top + int(8 * s)),
-            (cx + int(34 * s), ped_bot + int(10 * s)),
-        ],
-    )
-    # Right pedestal facet (Yellow)
-    pygame.draw.polygon(
-        surf,
-        (240, 205, 10, 255),
-        [
-            (cx + int(34 * s), ped_bot + int(10 * s)),
-            (cx + int(28 * s), ped_top + int(8 * s)),
-            (cx + int(92 * s), ped_top),
-            (cx + int(112 * s), ped_bot),
-        ],
-    )
-    # Pedestal top dais surface (Cyan)
-    dais_pts = [
-        (cx - int(92 * s), ped_top),
-        (cx - int(48 * s), ped_top - int(18 * s)),
-        (cx + int(48 * s), ped_top - int(18 * s)),
-        (cx + int(92 * s), ped_top),
-        (cx + int(28 * s), ped_top + int(8 * s)),
-        (cx - int(28 * s), ped_top + int(8 * s)),
-    ]
-    pygame.draw.polygon(surf, (0, 225, 235, 255), dais_pts)
-
-    # 5. The Sentinel Monolith (Lower Pillar, Swept Shoulder Wings, Directional Gaze Beak & Crown)
-    waist_y = int(218 * s)
-    shoulder_y = int(146 * s)
-    temple_y = int(106 * s)
-    beak_y = int(124 * s)
-    apex_y = int(64 * s)
-
-    # Lower monolith pillar (Left Cyan, Right Red)
-    pygame.draw.polygon(
-        surf,
-        (0, 215, 225, 255),
-        [
-            (cx - int(46 * s), ped_top - int(4 * s)),
-            (cx - int(28 * s), waist_y),
-            (cx, waist_y + int(6 * s)),
-            (cx, ped_top + int(2 * s)),
-        ],
-    )
-    pygame.draw.polygon(
-        surf,
-        (230, 50, 42, 255),
-        [
-            (cx, ped_top + int(2 * s)),
-            (cx, waist_y + int(6 * s)),
-            (cx + int(28 * s), waist_y),
-            (cx + int(46 * s), ped_top - int(4 * s)),
-        ],
-    )
-
-    # Upper torso & swept imperial shoulder wings (Left Red, Right Cyan)
-    pygame.draw.polygon(
-        surf,
-        (235, 55, 45, 255),
-        [
-            (cx - int(28 * s), waist_y),
-            (cx - int(74 * s), shoulder_y),
-            (cx, shoulder_y + int(10 * s)),
-            (cx, waist_y + int(6 * s)),
-        ],
-    )
-    pygame.draw.polygon(
-        surf,
-        (0, 230, 240, 255),
-        [
-            (cx, waist_y + int(6 * s)),
-            (cx, shoulder_y + int(10 * s)),
-            (cx + int(74 * s), shoulder_y),
-            (cx + int(28 * s), waist_y),
-        ],
-    )
-
-    # Directional Gaze Visor & Beak (Bright Golden Yellow + Cyan/Red temples)
-    pygame.draw.polygon(
-        surf,
-        (255, 245, 30, 255),
-        [
-            (cx - int(74 * s), shoulder_y),
-            (cx - int(42 * s), temple_y),
-            (cx, beak_y),
-        ],
-    )
-    pygame.draw.polygon(
-        surf,
-        (255, 215, 0, 255),
-        [
-            (cx + int(74 * s), shoulder_y),
-            (cx + int(42 * s), temple_y),
-            (cx, beak_y),
-        ],
-    )
-    pygame.draw.polygon(
-        surf,
-        (255, 255, 120, 255),
-        [
-            (cx - int(74 * s), shoulder_y),
-            (cx, beak_y),
-            (cx, shoulder_y + int(10 * s)),
-        ],
-    )
-    pygame.draw.polygon(
-        surf,
-        (245, 190, 0, 255),
-        [
-            (cx + int(74 * s), shoulder_y),
-            (cx, beak_y),
-            (cx, shoulder_y + int(10 * s)),
-        ],
-    )
-
-    # High Imperial Crown Spire
-    pygame.draw.polygon(
-        surf,
-        (0, 235, 245, 255),
-        [
-            (cx - int(42 * s), temple_y),
-            (cx, apex_y),
-            (cx, beak_y),
-        ],
-    )
-    pygame.draw.polygon(
-        surf,
-        (235, 52, 42, 255),
-        [
-            (cx + int(42 * s), temple_y),
-            (cx, apex_y),
-            (cx, beak_y),
-        ],
-    )
-
-    # Crisp dark wireframe outlines around Sentinel facets
-    outline_w = max(2, int(3.5 * s))
-    outline_col = (8, 12, 42, 255)
-    for poly in (
-        [(cx - int(46 * s), ped_top - int(4 * s)), (cx - int(28 * s), waist_y), (cx + int(28 * s), waist_y), (cx + int(46 * s), ped_top - int(4 * s))],
-        [(cx - int(28 * s), waist_y), (cx - int(74 * s), shoulder_y), (cx + int(74 * s), shoulder_y), (cx + int(28 * s), waist_y)],
-        [(cx - int(74 * s), shoulder_y), (cx - int(42 * s), temple_y), (cx, apex_y), (cx + int(42 * s), temple_y), (cx + int(74 * s), shoulder_y), (cx, beak_y)],
+    # Subtle radial golden-cyan aura behind The Sentinel's crown
+    cx = work_size // 2
+    for r_step, col in (
+        (int(170 * s), (14, 34, 82, 255)),
+        (int(130 * s), (18, 52, 108, 255)),
+        (int(92 * s), (28, 74, 128, 255)),
+        (int(58 * s), (52, 92, 124, 255)),
     ):
-        pygame.draw.polygon(surf, outline_col, poly, outline_w)
+        pygame.draw.circle(scene_surf, col, (cx, int(206 * s)), r_step)
 
-    # 6. Outer Golden-Yellow & Cyan Bezel Rings
-    pygame.draw.rect(surf, (0, 225, 235, 255), inner_rect, max(2, int(4 * s)), border_radius=int(84 * s))
-    pygame.draw.rect(surf, (255, 230, 30, 255), badge_rect, max(3, int(6 * s)), border_radius=radius)
+    # 3. 3D Camera & Perspective Checkerboard Summit Plateau
+    cam_x = 0.5
+    cam_y = 1.18
+    cam_z = -2.18
+    pitch_rad = math.radians(-7.5)
+    sin_pitch = math.sin(pitch_rad)
+    cos_pitch = math.cos(pitch_rad)
+    screen_cx = work_size * 0.5
+    screen_cy = work_size * 0.49
+    fov_scale = work_size * 0.78
 
+    # Render a 2x2 elevated summit plateau beneath the Pedestal at y = 0.0
+    plateau_tiles = [
+        (-0.30, 0.5, -0.10, 0.50, (0, 138, 164, 255)),
+        (0.5, 1.30, -0.10, 0.50, (28, 192, 210, 255)),
+        (-0.30, 0.5, 0.50, 1.10, (32, 200, 218, 255)),
+        (0.5, 1.30, 0.50, 1.10, (0, 132, 158, 255)),
+    ]
+    # Back-to-front order (further z first)
+    for x0, x1, z0, z1, t_col in sorted(plateau_tiles, key=lambda t: t[2], reverse=True):
+        corners_3d = [(x0, 0.0, z0), (x1, 0.0, z0), (x1, 0.0, z1), (x0, 0.0, z1)]
+        pts = [
+            _project_icon_point(
+                px, py, pz, cam_x, cam_y, cam_z, sin_pitch, cos_pitch, screen_cx, screen_cy, fov_scale
+            )
+            for (px, py, pz) in corners_3d
+        ]
+        if all(p is not None for p in pts):
+            poly_2d = [(p[0], p[1]) for p in pts if p is not None]
+            pygame.draw.polygon(scene_surf, t_col, poly_2d)
+            pygame.draw.polygon(scene_surf, (8, 28, 52, 255), poly_2d, max(1, int(2 * s)))
+
+    # Draw front cliff bevel of the summit plateau so it reads as a solid 3D peak
+    cliff_quads = [
+        ((-0.30, 0.0, -0.10), (0.5, 0.0, -0.10), (0.5, -0.22, -0.10), (-0.30, -0.22, -0.10), (14, 92, 122, 255)),
+        ((0.5, 0.0, -0.10), (1.30, 0.0, -0.10), (1.30, -0.22, -0.10), (0.5, -0.22, -0.10), (10, 70, 98, 255)),
+    ]
+    for c0, c1, c2, c3, c_col in cliff_quads:
+        pts = [
+            _project_icon_point(
+                px, py, pz, cam_x, cam_y, cam_z, sin_pitch, cos_pitch, screen_cx, screen_cy, fov_scale
+            )
+            for (px, py, pz) in (c0, c1, c2, c3)
+        ]
+        if all(p is not None for p in pts):
+            poly_2d = [(p[0], p[1]) for p in pts if p is not None]
+            pygame.draw.polygon(scene_surf, c_col, poly_2d)
+            pygame.draw.polygon(scene_surf, (6, 18, 38, 255), poly_2d, max(1, int(2 * s)))
+
+    # 4. Render Hi-Res 3D Pedestal (`OBJECT_BLUEPRINTS_HIRES[ObjectType.PEDESTAL]`)
+    #    and Hi-Res 3D Sentinel (`OBJECT_BLUEPRINTS_HIRES[ObjectType.SENTINEL]`)
+    #    at a heroic 3/4 gaze angle (`yaw = 118.0` facing toward the viewer)
+    pedestal_bp = OBJECT_BLUEPRINTS_HIRES[ObjectType.PEDESTAL]
+    sentinel_bp = OBJECT_BLUEPRINTS_HIRES[ObjectType.SENTINEL]
+
+    _render_hires_blueprint_on_icon(
+        scene_surf,
+        pedestal_bp,
+        cx_obj=0.5,
+        base_y=0.0,
+        cz_obj=0.5,
+        obj_yaw=118.0,
+        cam_x=cam_x,
+        cam_y=cam_y,
+        cam_z=cam_z,
+        sin_pitch=sin_pitch,
+        cos_pitch=cos_pitch,
+        screen_cx=screen_cx,
+        screen_cy=screen_cy,
+        fov_scale=fov_scale,
+    )
+    _render_hires_blueprint_on_icon(
+        scene_surf,
+        sentinel_bp,
+        cx_obj=0.5,
+        base_y=0.50,
+        cz_obj=0.5,
+        obj_yaw=118.0,
+        cam_x=cam_x,
+        cam_y=cam_y,
+        cam_z=cam_z,
+        sin_pitch=sin_pitch,
+        cos_pitch=cos_pitch,
+        screen_cx=screen_cx,
+        screen_cy=screen_cy,
+        fov_scale=fov_scale,
+    )
+
+    # Mask `scene_surf` strictly to `inner_rect` squircle so nothing bleeds outside the bezel
+    mask_surf = pygame.Surface((work_size, work_size), pygame.SRCALPHA, 32)
+    mask_surf.fill((0, 0, 0, 0))
+    pygame.draw.rect(mask_surf, (255, 255, 255, 255), inner_rect, border_radius=inner_radius)
+    scene_surf.blit(mask_surf, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
+    surf.blit(scene_surf, (0, 0))
+
+    # 5. Outer Golden-Yellow & Cyan Bezel Rings
+    pygame.draw.rect(surf, (0, 215, 235, 255), inner_rect, max(2, int(4 * s)), border_radius=inner_radius)
+    pygame.draw.rect(surf, (248, 212, 54, 255), badge_rect, max(3, int(6 * s)), border_radius=radius)
+
+    if work_size != size:
+        return pygame.transform.smoothscale(surf, (size, size))
     return surf
 
 
