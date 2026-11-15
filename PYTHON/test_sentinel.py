@@ -19,7 +19,8 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from sentinel.controller import short_controller_name
+from sentinel.controller import SentinelController, short_controller_name
+from sentinel.icon import create_app_icon_surface
 from sentinel.cpu6502_math import (
     SeedLFSR,
     adc8,
@@ -272,7 +273,7 @@ class TestSentinel6502Conversion(unittest.TestCase):
         # Run headless game state rendering checks (BBC 1986 Mode 5 + Native Hi-Res Mode)
         game = SentinelGame(headless=True)
         for hires in (False, True):
-            game.renderer.hires_mode = hires
+            game.set_hires_mode(hires)
             for state in (
                 GameState.TITLE,
                 GameState.SECRET_CODE,
@@ -284,6 +285,76 @@ class TestSentinel6502Conversion(unittest.TestCase):
                 game.state = state
                 game.step_frame(1.0 / 60.0)
                 game.render_frame()
+
+    def test_07_v02_icon_dual_sound_proportional_stick_and_cleared_f10_f11(self) -> None:
+        """
+        Verify Phase 2 (v0.2) enhancements:
+          - Cleared F10 & F11 in BBCKeyStrip; BBC mode locked to Classic colours + scanlines
+          - App icon surface & macOS AppIcon.icns bundle resource
+          - Proportional stick travel curve & adjustable aiming sensitivity
+          - Dual sound bank switching between BBC 86 mode and Hi-Res mode
+        """
+        game = SentinelGame(headless=True)
+
+        # 1. Verify F10 and F11 are cleared on the function key strip
+        btn_f10 = game.key_strip.buttons[9]
+        btn_f11 = game.key_strip.buttons[10]
+        self.assertEqual(btn_f10.f_label, "F10")
+        self.assertEqual(btn_f10.title, "")
+        self.assertEqual(btn_f10.status_key, "")
+        self.assertEqual(btn_f11.f_label, "F11")
+        self.assertEqual(btn_f11.title, "")
+        self.assertEqual(btn_f11.status_key, "")
+
+        # Verify BBC mode stays in CLASSIC colours with scanlines enabled even if F10/F11 pressed
+        game.trigger_function_key(10)
+        game.trigger_function_key(11)
+        self.assertTrue(game.renderer.scanlines_enabled)
+        self.assertEqual(game.renderer.phosphor_mode, "CLASSIC")
+
+        # 2. Verify F12 toggles both Hi-Res renderer and modern non-irritating sound bank
+        self.assertFalse(game.renderer.hires_mode)
+        self.assertFalse(game.sound.modern_mode)
+        game.trigger_function_key(12)
+        self.assertTrue(game.renderer.hires_mode)
+        self.assertTrue(game.sound.modern_mode)
+        game.trigger_function_key(12)
+        self.assertFalse(game.renderer.hires_mode)
+        self.assertFalse(game.sound.modern_mode)
+
+        # 3. Verify proportional stick travel curve and aiming sensitivity adjustments
+        ctrl = SentinelController(deadzone=0.10)
+        sx0, sy0 = ctrl.apply_proportional_stick_curve(0.05, 0.0)
+        self.assertEqual((sx0, sy0), (0.0, 0.0))
+
+        sx_low, _ = ctrl.apply_proportional_stick_curve(0.25, 0.0)
+        sx_mid, _ = ctrl.apply_proportional_stick_curve(0.60, 0.0)
+        sx_max, _ = ctrl.apply_proportional_stick_curve(1.00, 0.0)
+        self.assertGreater(sx_low, 0.0)
+        self.assertLess(sx_low, sx_mid)
+        self.assertLess(sx_mid, sx_max)
+        self.assertAlmostEqual(sx_max, 1.0, places=4)
+
+        # Verify sensitivity step control
+        ctrl.set_sensitivity(1.0)
+        self.assertEqual(ctrl.sensitivity_percent, 100)
+        ctrl.adjust_sensitivity(-1)
+        self.assertEqual(ctrl.sensitivity_percent, 75)
+        ctrl.adjust_sensitivity(+2)
+        self.assertEqual(ctrl.sensitivity_percent, 125)
+
+        # 4. Verify runtime icon surface and Finder .app bundle AppIcon.icns
+        icon_surf = create_app_icon_surface(128)
+        self.assertEqual(icon_surf.get_size(), (128, 128))
+        icns_path = (
+            Path(__file__).resolve().parent
+            / "Acornsoft SENTINEL.app"
+            / "Contents"
+            / "Resources"
+            / "AppIcon.icns"
+        )
+        self.assertTrue(icns_path.exists())
+        self.assertEqual(icns_path.read_bytes()[:4], b"icns")
 
 
 if __name__ == "__main__":

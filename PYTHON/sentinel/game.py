@@ -4,8 +4,10 @@ Top-Level Game Controller & State Machine for Acornsoft THE SENTINEL (1986).
 Manages:
   - State machine: TITLE -> SECRET_CODE -> PREVIEW -> PLAYING -> OUTCOME -> LAB
   - Persistent records in `../SAVES/sentinel_records.json` (unlocked secret codes,
-    highest landscape reached, total landscapes conquered)
-  - BBC Model B Keyboard, 12-Button Function Key Strip (`F1`..`F12`), and Gamepad events
+    highest landscape reached, total landscapes conquered, preferred aim sensitivity)
+  - BBC Model B Keyboard, 12-Button Function Key Strip (`F1`..`F12`), and
+    DualShock / DualSense / Xbox Controller events with proportional stick travel
+  - Dual Sound Engine switching (`BBC 86` SN76489 vs. `HI-RES` modern ambient synth)
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ import pygame
 from .controller import SentinelController
 from .font import BBCFont
 from .gameplay import SentinelGameplay
+from .icon import create_app_icon_surface
 from .key_strip import BBCKeyStrip
 from .landscape import (
     LANDSCAPE_0000_SECRET_CODE,
@@ -49,14 +52,26 @@ class SentinelGame:
         if not pygame.get_init():
             pygame.init()
 
+        # Set macOS Dock / Taskbar icon before and after window creation
+        try:
+            icon_surf = create_app_icon_surface(256)
+            pygame.display.set_icon(icon_surf)
+        except Exception:
+            icon_surf = None
+
         flags = pygame.SHOWN if not headless else 0
         self.screen = pygame.display.set_mode((WINDOW_W, WINDOW_H), flags)
         pygame.display.set_caption("Acornsoft THE SENTINEL (1986 BBC Micro Model B)")
+        if icon_surf is not None:
+            try:
+                pygame.display.set_icon(icon_surf)
+            except Exception:
+                pass
 
         self.clock = pygame.time.Clock()
         self.font = BBCFont()
         self.renderer = SentinelRenderer(self.font)
-        self.sound = SentinelSound(enabled=not headless)
+        self.sound = SentinelSound(enabled=not headless, modern_mode=self.renderer.hires_mode)
         self.controller = SentinelController()
         self.key_strip = BBCKeyStrip(WINDOW_W, VIEWPORT_H)
 
@@ -67,6 +82,7 @@ class SentinelGame:
         self.conquered_count: int = 0
         self.unlocked_codes: Dict[str, str] = {"0000": LANDSCAPE_0000_SECRET_CODE}
         self._load_records()
+        self.renderer.aim_sensitivity_pct = self.controller.sensitivity_percent
 
         # State & active landscape simulation
         self.state: str = GameState.TITLE
@@ -101,6 +117,8 @@ class SentinelGame:
                 codes = data.get("unlocked_codes", {})
                 if isinstance(codes, dict):
                     self.unlocked_codes.update({str(k): str(v) for k, v in codes.items()})
+                if "aim_sensitivity" in data:
+                    self.controller.set_sensitivity(float(data["aim_sensitivity"]))
         except Exception:
             pass
 
@@ -111,17 +129,33 @@ class SentinelGame:
                 "highest_landscape": self.highest_landscape,
                 "conquered_count": self.conquered_count,
                 "unlocked_codes": self.unlocked_codes,
+                "aim_sensitivity": self.controller.aim_sensitivity,
             }
             self.records_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         except Exception:
             pass
 
     # ------------------------------------------------------------------------
+    # Aiming Sensitivity & Renderer Mode Helpers
+    # ------------------------------------------------------------------------
+
+    def change_aim_sensitivity(self, delta_steps: int) -> None:
+        self.controller.adjust_sensitivity(delta_steps)
+        self.renderer.aim_sensitivity_pct = self.controller.sensitivity_percent
+        self.sim.set_status(f"AIM SENSITIVITY: {self.controller.sensitivity_label}", 2.2)
+        self._save_records()
+        self.sound.play("sights")
+
+    def set_hires_mode(self, hires: bool) -> None:
+        self.renderer.hires_mode = hires
+        self.sound.modern_mode = hires
+
+    # ------------------------------------------------------------------------
     # Function Key & Action Dispatch
     # ------------------------------------------------------------------------
 
     def trigger_function_key(self, f_num: int) -> None:
-        """Execute BBC red function key `F1`..`F12`."""
+        """Execute BBC red function key `F1`..`F12` (`F10` and `F11` cleared)."""
         if f_num == 1:
             # Start / Reset Landscape 0000
             self.start_landscape(0)
@@ -152,12 +186,13 @@ class SentinelGame:
         elif f_num == 9:
             if self.state == GameState.PLAYING:
                 self.sim.action_hyperspace()
-        elif f_num == 10:
-            self.renderer.toggle_scanlines()
-        elif f_num == 11:
-            self.renderer.cycle_phosphor()
+        elif f_num in (10, 11):
+            # F10 and F11 are cleared on the function key strip; BBC mode stays in
+            # classic colours with scanlines enabled.
+            pass
         elif f_num == 12:
-            self.renderer.toggle_renderer_mode()
+            new_mode = self.renderer.toggle_renderer_mode()
+            self.sound.modern_mode = new_mode
 
     def start_landscape(self, landscape_num: int) -> None:
         self.selected_landscape = int(landscape_num) % 10000
@@ -195,10 +230,6 @@ class SentinelGame:
                 self.trigger_function_key(f_hit)
                 return
 
-        if event.type == pygame.JOYBUTTONDOWN:
-            self._handle_gamepad_button(event.button)
-            return
-
         if event.type == pygame.KEYDOWN:
             # Function keys F1..F12
             f_key_map = {
@@ -218,6 +249,15 @@ class SentinelGame:
             if event.key in f_key_map:
                 self.trigger_function_key(f_key_map[event.key])
                 return
+
+            # Aiming Sensitivity keys: - / = and [ / ] (available in all non-typing states)
+            if self.state != GameState.SECRET_CODE:
+                if event.key in (pygame.K_MINUS, pygame.K_LEFTBRACKET, pygame.K_KP_MINUS):
+                    self.change_aim_sensitivity(-1)
+                    return
+                if event.key in (pygame.K_EQUALS, pygame.K_PLUS, pygame.K_RIGHTBRACKET, pygame.K_KP_PLUS):
+                    self.change_aim_sensitivity(+1)
+                    return
 
             if self.state == GameState.TITLE:
                 self._handle_title_keydown(event)
@@ -349,13 +389,15 @@ class SentinelGame:
             prv = (self.sim.landscape.landscape_num - 1) % 10000
             self.sim.load_landscape(prv)
 
-    def _handle_gamepad_button(self, button: int) -> None:
+    def _dispatch_gamepad_action(self, action: str) -> None:
+        """Dispatch semantic gamepad action from DualShock / DualSense / Xbox controller."""
         if self.state in (GameState.TITLE, GameState.PREVIEW, GameState.OUTCOME):
-            if button == 0:
+            if action in ("sights", "pause"):
                 if self.state == GameState.TITLE:
                     self.start_landscape(self.selected_landscape)
                 elif self.state == GameState.PREVIEW:
                     self.state = GameState.PLAYING
+                    self.sound.play("transfer")
                 elif self.state == GameState.OUTCOME:
                     if self.sim.level_won:
                         self.start_landscape(self.sim.next_landscape_num)
@@ -364,19 +406,29 @@ class SentinelGame:
             return
 
         if self.state == GameState.PLAYING:
-            if button == 0:    # Cross / A -> Toggle Sights
+            if action == "pause":
+                self.paused = not self.paused
+                return
+            if self.paused:
+                if action == "sights":
+                    self.paused = False
+                return
+
+            if action == "sights":
                 self.sim.toggle_sights()
-            elif button == 1:  # Circle / B -> Create Boulder
+            elif action == "boulder":
                 self.sim.action_create(ObjectType.BOULDER)
-            elif button == 2:  # Square / X -> Absorb
+            elif action == "absorb":
                 self.sim.action_absorb()
-            elif button == 3:  # Triangle / Y -> Create Robot
+            elif action == "robot":
                 self.sim.action_create(ObjectType.ROBOT)
-            elif button == 4:  # L1 / LB -> Transfer Consciousness (Q)
+            elif action == "tree":
+                self.sim.action_create(ObjectType.TREE)
+            elif action == "transfer":
                 self.sim.action_transfer()
-            elif button == 5:  # R1 / RB -> Hyperspace (H)
+            elif action == "hyperspace":
                 self.sim.action_hyperspace()
-            elif button == 6:  # Share / Back -> U-Turn
+            elif action == "uturn":
                 self.sim.u_turn()
 
     # ------------------------------------------------------------------------
@@ -386,9 +438,13 @@ class SentinelGame:
     def step_frame(self, dt: float) -> None:
         """Advance one simulation & animation frame by `dt` seconds."""
         self.turntable_yaw = (self.turntable_yaw + 26.0 * dt) % 256.0
+        self.sound.modern_mode = self.renderer.hires_mode
+
+        for gp_act in self.controller.poll_gamepad_actions():
+            self._dispatch_gamepad_action(gp_act)
 
         if self.state == GameState.PLAYING and not self.paused:
-            yaw_in, pitch_in = self.controller.get_pan_axes()
+            yaw_in, pitch_in = self.controller.get_pan_axes(dt)
             self.sim.pan_or_move_sights(yaw_in, pitch_in, dt)
             self.sim.update(dt)
             self.sound.flush_events(self.sim.sound_events)
@@ -449,8 +505,6 @@ class SentinelGame:
             "absorb": f"E:{self.sim.player_energy:02d}",
             "transfer": f"A:{int(self.sim.player_standing_altitude)}",
             "hyperspace": "-3 E",
-            "scanlines": "ON" if self.renderer.scanlines_enabled else "OFF",
-            "phosphor": self.renderer.phosphor_mode,
             "renderer": "HI-RES" if self.renderer.hires_mode else "BBC 86",
         }
         mouse_pos: Optional[tuple] = pygame.mouse.get_pos() if not self.headless else None

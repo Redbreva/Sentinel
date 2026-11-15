@@ -3,8 +3,8 @@ Interactive 12-Button BBC Micro Red Function Key Strip (`F1` - `F12`).
 
 Renders the iconic red function keys along the bottom of the 1024x1056 window
 (`y = 992..1056`, height = 64px), supporting mouse hover, click activation,
-and live status badges for Sound, FPS, Sights, Scanlines, Phosphor tint, and
-1986 BBC Mode 5 vs. Hi-Res Vector/Polygon mode.
+and live status badges for Sound, FPS, Sights, Absorb, Transfer, Hyperspace,
+and 1986 BBC Mode 5 vs. Hi-Res Vector/Polygon mode (`F10` and `F11` cleared).
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ STRIP_HEIGHT: int = 64
 class KeyButton:
     f_index: int        # 1..12
     f_label: str        # "F1".."F12"
-    title: str          # Primary action label
+    title: str          # Primary action label (empty for cleared keys F10 & F11)
     status_key: str     # Dynamic status lookup key
     rect: pygame.Rect
 
@@ -40,8 +40,8 @@ class BBCKeyStrip:
         (7,  "F7",  "ABSORB (A)",  "absorb"),
         (8,  "F8",  "TRANSFER(Q)", "transfer"),
         (9,  "F9",  "HYPERSP (H)", "hyperspace"),
-        (10, "F10", "SCANLINES",   "scanlines"),
-        (11, "F11", "PHOSPHOR",    "phosphor"),
+        (10, "F10", "",            ""),
+        (11, "F11", "",            ""),
         (12, "F12", "RENDERER",    "renderer"),
     ]
 
@@ -92,7 +92,8 @@ class BBCKeyStrip:
         pygame.draw.line(surface, (110, 98, 82), (0, self.strip_y), (self.window_width, self.strip_y), 2)
 
         for btn in self.buttons:
-            hovered = mouse_pos is not None and btn.rect.collidepoint(mouse_pos)
+            is_active_btn = bool(btn.title)
+            hovered = is_active_btn and (mouse_pos is not None and btn.rect.collidepoint(mouse_pos))
             base_col = (218, 52, 34) if hovered else (186, 36, 22)
             top_bevel = (248, 108, 86) if hovered else (225, 76, 56)
             bot_bevel = (112, 16, 10)
@@ -125,23 +126,25 @@ class BBCKeyStrip:
                 size=11,
                 center=True,
             )
-            font.draw_hires_text(
-                surface,
-                btn.title,
-                cx,
-                btn.rect.top + 19,
-                color=(255, 255, 255),
-                size=10,
-                center=True,
-            )
-            sub_val = status_map.get(btn.status_key, "")
-            if sub_val:
+            if btn.title:
                 font.draw_hires_text(
                     surface,
-                    sub_val,
+                    btn.title,
                     cx,
-                    btn.rect.top + 33,
-                    color=(255, 228, 110),
+                    btn.rect.top + 19,
+                    color=(255, 255, 255),
                     size=10,
                     center=True,
                 )
+            if btn.status_key:
+                sub_val = status_map.get(btn.status_key, "")
+                if sub_val:
+                    font.draw_hires_text(
+                        surface,
+                        sub_val,
+                        cx,
+                        btn.rect.top + 33,
+                        color=(255, 228, 110),
+                        size=10,
+                        center=True,
+                    )

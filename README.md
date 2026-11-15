@@ -6,14 +6,19 @@ A standalone, native macOS implementation of **Geoff Crammond's groundbreaking 1
 
 ## Key Features
 
-- **Dual Graphics Modes (`F12` Toggle)**:
+- **Dual Graphics & Sound Modes (`F12` Toggle)**:
   - **Authentic 1986 BBC Model B Mode 5 Display (256×248 Scaled 4× to 1024×992)**:
-    - **8 Dynamic 4-Colour Palettes**: Automatically selected per landscape by `(enemy_count - 1) & 7`, matching the BBC Micro hardware palette tables.
+    - **8 Dynamic 4-Colour Palettes**: Automatically selected per landscape by `(enemy_count - 1) & 7`, matching the BBC Micro hardware palette tables in Classic colours with CRT scanlines.
     - **Filled-Polygon Painter's Algorithm**: Real-time back-to-front 3D perspective projection of the 31×31 checkerboard/sloped terrain grid and 3D polar-coordinate objects, complete with stippled dither materialization/absorption effects.
     - **Top HUD Energy Icons & Exposure Scanner Box**: Displays your energy pool using authentic miniature icons (**Golden Robot** = 15, **Robot** = 3, **Boulder** = 2, **Tree** = 1) alongside the top-right **Exposure Static Scanner Box** (clear when hidden, half-density static when your head is spotted, intense full-density static when an enemy locks onto your tile).
-    - **CRT Scanlines (`F10`) & Phosphor Tints (`F11`)**: Switch between `CLASSIC` RGB, `GREEN` P31 phosphor, and `AMBER` P20 phosphor.
-  - **Native Hi-Res Vector/Polygon Mode (1024×992)**:
+    - **1986 BBC Micro SN76489 Sound Chip**: Authentic 4-channel square-wave & LFSR noise synthesis in BBC 86 mode.
+  - **Native Hi-Res Vector/Polygon Mode (1024×992) + Modern Ambient Synth Audio**:
     - Crisp high-resolution filled polygons with wireframe edge definition, altitude-graded plateau shading, and Menlo Bold HUD telemetry.
+    - **Modern Non-Irritating Sound System**: Automatically engages warm, polyphonic sine/triangle synth chords, soft sub-bass heartbeats, and gentle pentatonic chimes when in `HI-RES` mode (`F12`).
+- **DualShock / DualSense & Xbox Controller Support + Adjustable Aiming Sensitivity**:
+  - Full USB/Bluetooth gamepad support (`pygame._sdl2.controller`) where movement speed is **smoothly proportional to stick travel** (plus `L2`/`LT` fine-aim damper and `R2`/`RT` fast-pan boost).
+  - Adjustable **Aiming Sensitivity** (`25% FINE` to `200% FAST` via `-`/`=` or `[`/`]`), automatic keyboard tap ramp-in, and `SHIFT` fine-aim precision clutch.
+  - Custom macOS **Finder & Dock App Icon** (`AppIcon.icns` + runtime window icon) depicting The Sentinel atop its Pedestal.
 - **Authentic 40-Bit LFSR & 11-Step Procedural Landscape Generator (`GenerateLandscape`)**:
   - Generates all **10,000 deterministic landscapes (`0000` to `9999`)** from their 16-bit BCD seed:
     1. Seeds `seedNumberLFSR[0..4]` in BCD with bit 16 set.

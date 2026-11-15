@@ -43,7 +43,7 @@ def main() -> int:
 
     game = SentinelGame(headless=args.headless_smoke)
     if args.hires:
-        game.renderer.hires_mode = True
+        game.set_hires_mode(True)
     if args.landscape != 0:
         game.selected_landscape = args.landscape % 10000
 

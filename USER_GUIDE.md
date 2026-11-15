@@ -142,6 +142,8 @@ Landscape `0000` (Secret Code: `06045387`) is the ideal training ground because 
 | :---: | :--- |
 | **`S` / `D`** *(or Left / Right)* | Look Left / Right *(or move sights Left / Right)* |
 | **`L` / `,`** *(or Up / Down)* | Look Up / Down *(or move sights Up / Down)* |
+| **`-` / `+`** *(or `[` / `]`)* | Decrease / Increase **Aiming Sensitivity** (`25% FINE` up to `200% FAST`) |
+| **Hold `SHIFT`** | **Fine-Aim Precision Clutch** (slows keyboard aiming to `32%` for single-tile precision) |
 | **`SPACE`** | Toggle Crosshair Sights **ON / OFF** |
 | **`A`** | **Absorb** targeted object (`+1` Tree, `+2` Boulder, `+3` Robot, `+4` Sentry/Sentinel) |
 | **`T`** | Create **Tree** (`-1` Energy) |
@@ -153,4 +155,21 @@ Landscape `0000` (Secret Code: `06045387`) is the ideal training ground because 
 | **`P`** | **Pause / Resume** game |
 | **`F2`** | Enter any **Landscape (`0000`–`9999`) & Secret Code** *(press `TAB` to auto-fill the valid code!)* |
 | **`F3`** | Open the **6502 Algorithm Experiment Lab** (shows a live 2D overhead map of all flat squares!) |
-| **`F12`** | Switch between **1986 BBC Mode 5** and **1024×992 Hi-Res Mode** |
+| **`F12`** | Switch between **1986 BBC Mode 5** (classic SN76489 sound) and **1024×992 Hi-Res Mode** (warm modern ambient synth sound) |
+
+---
+
+## 7. Playing with a DualShock / DualSense or Xbox Controller
+
+Plug in or pair a **Sony DualShock 4**, **PS5 DualSense**, or **Xbox Wireless Controller** via USB or Bluetooth:
+- **Proportional Stick Travel**: Both the **Left Stick** and **Right Stick** move your camera and sights at a speed **proportional to how far you push the stick** — nudge the stick slightly for slow, pinpoint single-tile aiming, or push it all the way to the rim for fast panning.
+- **Analog Precision Triggers**: Pull **`L2` / `LT`** to dampen aiming speed down to `30%` for ultra-fine targeting, or pull **`R2` / `RT`** to boost panning speed.
+- **Action Buttons**:
+  - **`Cross` (PS) / `A` (Xbox)**: Toggle Sights (`SPACE`)
+  - **`Square` (PS) / `X` (Xbox)**: Absorb (`A`)
+  - **`Circle` (PS) / `B` (Xbox)**: Create Boulder (`B`)
+  - **`Triangle` (PS) / `Y` (Xbox)**: Create Robot (`R`)
+  - **`Share` (PS) / `View` (Xbox)**: Create Tree (`T`)
+  - **`L1` / `LB`**: Transfer Consciousness (`Q`)
+  - **`R1` / `RB`**: Hyperspace (`H`)
+  - **`R3` (Right Stick Click)**: 180° U-Turn (`U`)

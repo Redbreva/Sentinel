@@ -74,21 +74,14 @@ class SentinelRenderer:
         self.hires_mode: bool = False
         self.scanlines_enabled: bool = True
         self.phosphor_index: int = 0
+        self.aim_sensitivity_pct: int = 100
         self.bbc_canvas = pygame.Surface((LOGICAL_W, LOGICAL_H), depth=32)
         self._scanline_overlay: Optional[pygame.Surface] = None
         self._rng = random.Random(1986)
 
     @property
     def phosphor_mode(self) -> str:
-        return PHOSPHOR_MODES[self.phosphor_index % len(PHOSPHOR_MODES)]
-
-    def cycle_phosphor(self) -> str:
-        self.phosphor_index = (self.phosphor_index + 1) % len(PHOSPHOR_MODES)
-        return self.phosphor_mode
-
-    def toggle_scanlines(self) -> bool:
-        self.scanlines_enabled = not self.scanlines_enabled
-        return self.scanlines_enabled
+        return "CLASSIC"
 
     def toggle_renderer_mode(self) -> bool:
         self.hires_mode = not self.hires_mode
@@ -500,12 +493,12 @@ class SentinelRenderer:
                         c = col1 if self._rng.random() < 0.6 else col3
                         canvas.fill(c, (px, py, dot_size, dot_size))
 
-        # 3. Center HUD Telemetry (Landscape #, Energy Total, Altitude)
+        # 3. Center HUD Telemetry (Landscape #, Energy Total, Altitude, Aim Sensitivity)
         info_str = f"L:{sim.landscape.landscape_str} E:{sim.player_energy:02d} A:{int(sim.player_standing_altitude)}"
         if hires:
             self.font.draw_hires_text(
                 canvas,
-                f"LANDSCAPE {sim.landscape.landscape_str}   ENERGY {sim.player_energy:02d}   ALT {int(sim.player_standing_altitude)}",
+                f"LANDSCAPE {sim.landscape.landscape_str}   ENERGY {sim.player_energy:02d}   ALT {int(sim.player_standing_altitude)}   AIM {self.aim_sensitivity_pct}% (-/+)",
                 cw // 2,
                 13,
                 color=col1,
@@ -653,13 +646,13 @@ class SentinelRenderer:
         # Draw rotating 3D Sentinel + Pedestal centerpiece framed cleanly between header & footer
         pedestal_obj = WorldObject(1, ObjectType.PEDESTAL, 0, 0, 0.0, yaw=turntable_yaw)
         sentinel_obj = WorldObject(2, ObjectType.SENTINEL, 0, 0, 0.50, yaw=turntable_yaw)
-        center_y = int(ch * 0.43)
-        fov = cw * 0.72
+        center_y = int(ch * 0.40)
+        fov = cw * 0.64
         self._draw_world_object(
-            canvas, pedestal_obj, 0.5, 1.00, -3.75, 0.0, 1.0, -0.05, 0.9987, cw, ch, center_y, fov, pal, hires
+            canvas, pedestal_obj, 0.5, 1.00, -4.15, 0.0, 1.0, -0.05, 0.9987, cw, ch, center_y, fov, pal, hires
         )
         self._draw_world_object(
-            canvas, sentinel_obj, 0.5, 1.00, -3.75, 0.0, 1.0, -0.05, 0.9987, cw, ch, center_y, fov, pal, hires
+            canvas, sentinel_obj, 0.5, 1.00, -4.15, 0.0, 1.0, -0.05, 0.9987, cw, ch, center_y, fov, pal, hires
         )
 
         land_str = f"{selected_landscape:04d}"
@@ -672,28 +665,28 @@ class SentinelRenderer:
                 canvas,
                 f"CURRENT LANDSCAPE: {land_str}   SECRET CODE: {secret_code}",
                 cw // 2,
-                ch - 220,
+                ch - 210,
                 color=col1,
                 size=18,
                 center=True,
             )
             self.font.draw_hires_text(
                 canvas,
-                f"HIGHEST LANDSCAPE: {high_landscape:04d}   CONQUERED: {conquered_count}",
+                f"HIGHEST LANDSCAPE: {high_landscape:04d}   CONQUERED: {conquered_count}   AIM SENSITIVITY: {self.aim_sensitivity_pct}% (-/+)",
                 cw // 2,
-                ch - 186,
+                ch - 176,
                 color=col2,
                 size=15,
                 center=True,
             )
             lines = [
                 "SPACE / RETURN : LAUNCH LANDSCAPE      F2 / C : ENTER LANDSCAPE & SECRET CODE",
-                "S/D/L/, : PAN & AIM   SPACE : SIGHTS   A : ABSORB   T/B/R : TREE/BOULDER/ROBOT",
+                "S/D/L/, : PAN & AIM   -/+ : AIM SENS   SHIFT : FINE AIM   A : ABSORB   T/B/R : CREATE",
                 f"Q : TRANSFER   H : HYPERSPACE   U : U-TURN   F3 : EXP LAB   PAD: {controller_name}",
             ]
             for i, line in enumerate(lines):
                 self.font.draw_hires_text(
-                    canvas, line, cw // 2, ch - 130 + i * 28, color=(235, 235, 235), size=14, center=True
+                    canvas, line, cw // 2, ch - 126 + i * 28, color=(235, 235, 235), size=14, center=True
                 )
         else:
             # Strict <= 35 chars per line at 7px pitch on 256px BBC Mode 5 canvas (Pitfall 9)
@@ -705,10 +698,10 @@ class SentinelRenderer:
                 canvas, f"LANDSCAPE {land_str}  CODE {secret_code}", cw // 2, ch - 72, color=col1, center=True
             )
             self.font.draw_text(
-                canvas, f"BEST:{high_landscape:04d}  WON:{conquered_count}  PAD:{controller_name[:9]}", cw // 2, ch - 58, color=col2, center=True
+                canvas, f"BEST:{high_landscape:04d} AIM:{self.aim_sensitivity_pct}% PAD:{controller_name[:7]}", cw // 2, ch - 58, color=col2, center=True
             )
             self.font.draw_text(
-                canvas, "SPACE:START  F2/C:CODE  F3:LAB", cw // 2, ch - 40, color=col3, center=True
+                canvas, "SPACE:START  F2/C:CODE  -/+:SENS", cw // 2, ch - 40, color=col3, center=True
             )
             self.font.draw_text(
                 canvas, "S/D/L/,:PAN  A:ABSORB  T/B/R:MAKE", cw // 2, ch - 27, color=col1, center=True
