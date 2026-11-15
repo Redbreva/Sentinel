@@ -34,7 +34,7 @@ class ObjectPolygon:
     A 3D polygon face belonging to an ObjectBlueprint.
     - `vertex_indices`: Counter-clockwise vertex indices when viewed from outside
     - `colour_role`: Logical BBC Mode 5 colour index (1, 2, or 3)
-    - `is_ directional_front`: True for visor/beak/eyes on the front of Robots, Sentries, Sentinel, Meanies
+    - `is_front_face`: True for visor/beak/eyes on the front of Robots, Sentries, Sentinel, Meanies
     """
     vertex_indices: Tuple[int, ...]
     colour_role: int  # 1, 2, or 3 in the 4-colour BBC Mode 5 palette
@@ -85,25 +85,25 @@ def _build_tree_blueprint() -> ObjectBlueprint:
     """
     verts = (
         # Trunk base (0..3)
-        PolarVertex(0.0,   0.09, 0.00),
-        PolarVertex(64.0,  0.09, 0.00),
-        PolarVertex(128.0, 0.09, 0.00),
-        PolarVertex(192.0, 0.09, 0.00),
+        PolarVertex(32.0,  0.09, 0.00),
+        PolarVertex(96.0,  0.09, 0.00),
+        PolarVertex(160.0, 0.09, 0.00),
+        PolarVertex(224.0, 0.09, 0.00),
         # Trunk top (4..7)
-        PolarVertex(0.0,   0.07, 0.32),
-        PolarVertex(64.0,  0.07, 0.32),
-        PolarVertex(128.0, 0.07, 0.32),
-        PolarVertex(192.0, 0.07, 0.32),
+        PolarVertex(32.0,  0.07, 0.32),
+        PolarVertex(96.0,  0.07, 0.32),
+        PolarVertex(160.0, 0.07, 0.32),
+        PolarVertex(224.0, 0.07, 0.32),
         # Lower canopy skirt (8..11)
         PolarVertex(32.0,  0.34, 0.28),
         PolarVertex(96.0,  0.34, 0.28),
         PolarVertex(160.0, 0.34, 0.28),
         PolarVertex(224.0, 0.34, 0.28),
         # Upper canopy waist (12..15)
-        PolarVertex(0.0,   0.24, 0.62),
-        PolarVertex(64.0,  0.24, 0.62),
-        PolarVertex(128.0, 0.24, 0.62),
-        PolarVertex(192.0, 0.24, 0.62),
+        PolarVertex(32.0,  0.24, 0.62),
+        PolarVertex(96.0,  0.24, 0.62),
+        PolarVertex(160.0, 0.24, 0.62),
+        PolarVertex(224.0, 0.24, 0.62),
         # Canopy apex (16)
         PolarVertex(0.0,   0.00, 0.98),
     )
@@ -177,7 +177,9 @@ def _build_boulder_blueprint() -> ObjectBlueprint:
 def _build_robot_blueprint() -> ObjectBlueprint:
     """
     ObjectType.ROBOT (2) — 3 Energy Units.
-    Angular humanoid/synthoid shell with broad shoulders and directional visor at yaw=0.
+    Angular synthoid shell with broad shoulders and directional visor beak at yaw=0.
+    All rings use aligned quadrant angles (32, 96, 160, 224) + nose vertex (0)
+    so every quad is strictly planar and every head facet is a triangle.
     """
     verts = (
         # Pedestal base (0..3)
@@ -186,22 +188,23 @@ def _build_robot_blueprint() -> ObjectBlueprint:
         PolarVertex(160.0, 0.22, 0.00),
         PolarVertex(224.0, 0.22, 0.00),
         # Waist (4..7)
-        PolarVertex(32.0,  0.16, 0.36),
-        PolarVertex(96.0,  0.16, 0.36),
-        PolarVertex(160.0, 0.16, 0.36),
-        PolarVertex(224.0, 0.16, 0.36),
-        # Broad shoulders (8..11) — wider left/right (64/192)
-        PolarVertex(20.0,  0.30, 0.72),
-        PolarVertex(84.0,  0.34, 0.72),
-        PolarVertex(172.0, 0.34, 0.72),
-        PolarVertex(236.0, 0.30, 0.72),
-        # Head/Visor ring (12..15) — forward beak at yaw 0
-        PolarVertex(0.0,   0.26, 0.88),   # Front visor nose
-        PolarVertex(72.0,  0.18, 0.88),   # Right temple
-        PolarVertex(128.0, 0.16, 0.88),   # Rear skull
-        PolarVertex(184.0, 0.18, 0.88),   # Left temple
-        # Crown peak (16)
-        PolarVertex(0.0,   0.04, 1.05),
+        PolarVertex(32.0,  0.15, 0.36),
+        PolarVertex(96.0,  0.15, 0.36),
+        PolarVertex(160.0, 0.15, 0.36),
+        PolarVertex(224.0, 0.15, 0.36),
+        # Broad shoulders (8..11)
+        PolarVertex(32.0,  0.30, 0.72),
+        PolarVertex(96.0,  0.30, 0.72),
+        PolarVertex(160.0, 0.30, 0.72),
+        PolarVertex(224.0, 0.30, 0.72),
+        # Upper head collar (12..15)
+        PolarVertex(32.0,  0.18, 0.90),
+        PolarVertex(96.0,  0.18, 0.90),
+        PolarVertex(160.0, 0.18, 0.90),
+        PolarVertex(224.0, 0.18, 0.90),
+        # Forward visor beak at yaw=0 (16) and Crown apex (17)
+        PolarVertex(0.0,   0.30, 0.82),
+        PolarVertex(0.0,   0.00, 1.05),
     )
     polys = (
         # Lower leg column
@@ -214,17 +217,20 @@ def _build_robot_blueprint() -> ObjectBlueprint:
         ObjectPolygon((5, 6, 10, 9), 2),
         ObjectPolygon((6, 7, 11, 10), 3),
         ObjectPolygon((7, 4, 8, 11), 2, is_front_face=True),
-        # Head & Visor
-        ObjectPolygon((11, 8, 12), 1, is_front_face=True),
-        ObjectPolygon((8, 9, 13, 12), 3, is_front_face=True),
-        ObjectPolygon((9, 10, 14, 13), 2),
+        # Head sides & back
+        ObjectPolygon((8, 9, 13, 12), 2),
+        ObjectPolygon((9, 10, 14, 13), 3),
         ObjectPolygon((10, 11, 15, 14), 2),
-        ObjectPolygon((11, 12, 15), 3, is_front_face=True),
-        # Crown
-        ObjectPolygon((12, 13, 16), 3, is_front_face=True),
-        ObjectPolygon((13, 14, 16), 2),
-        ObjectPolygon((14, 15, 16), 2),
-        ObjectPolygon((15, 12, 16), 3, is_front_face=True),
+        # Directional triangular visor beak on front face (between 11/8 and 15/12)
+        ObjectPolygon((11, 8, 16), 1, is_front_face=True),
+        ObjectPolygon((8, 12, 16), 3, is_front_face=True),
+        ObjectPolygon((15, 11, 16), 3, is_front_face=True),
+        ObjectPolygon((12, 15, 16), 1, is_front_face=True),
+        # Crown pyramid
+        ObjectPolygon((12, 13, 17), 3),
+        ObjectPolygon((13, 14, 17), 2),
+        ObjectPolygon((14, 15, 17), 3),
+        ObjectPolygon((15, 12, 17), 1, is_front_face=True),
     )
     return ObjectBlueprint(ObjectType.ROBOT, "ROBOT", verts, polys, 1.05)
 
@@ -236,18 +242,17 @@ def _build_meanie_blueprint() -> ObjectBlueprint:
     """
     verts = (
         # Base ring (0..3)
-        PolarVertex(0.0,   0.26, 0.05),
-        PolarVertex(64.0,  0.26, 0.05),
-        PolarVertex(128.0, 0.26, 0.05),
-        PolarVertex(192.0, 0.26, 0.05),
+        PolarVertex(0.0,   0.24, 0.05),
+        PolarVertex(64.0,  0.24, 0.05),
+        PolarVertex(128.0, 0.24, 0.05),
+        PolarVertex(192.0, 0.24, 0.05),
         # Wide aggressive cheek fins (4..7)
-        PolarVertex(0.0,   0.44, 0.45),   # Front prow beak
-        PolarVertex(72.0,  0.40, 0.50),   # Right wing fin
-        PolarVertex(128.0, 0.30, 0.45),   # Tail spine
-        PolarVertex(184.0, 0.40, 0.50),   # Left wing fin
-        # Upper crest (8..9)
-        PolarVertex(0.0,   0.18, 0.92),
-        PolarVertex(128.0, 0.14, 0.84),
+        PolarVertex(0.0,   0.44, 0.48),   # Front prow beak
+        PolarVertex(64.0,  0.40, 0.48),   # Right wing fin
+        PolarVertex(128.0, 0.28, 0.48),   # Tail spine
+        PolarVertex(192.0, 0.40, 0.48),   # Left wing fin
+        # Crown apex (8)
+        PolarVertex(0.0,   0.00, 0.92),
     )
     polys = (
         ObjectPolygon((0, 1, 5, 4), 3, is_front_face=True),
@@ -255,9 +260,9 @@ def _build_meanie_blueprint() -> ObjectBlueprint:
         ObjectPolygon((2, 3, 7, 6), 2),
         ObjectPolygon((3, 0, 4, 7), 1, is_front_face=True),
         ObjectPolygon((4, 5, 8), 1, is_front_face=True),
-        ObjectPolygon((5, 6, 9, 8), 3),
-        ObjectPolygon((6, 7, 9), 2),
-        ObjectPolygon((7, 4, 8, 9), 3, is_front_face=True),
+        ObjectPolygon((5, 6, 8), 3),
+        ObjectPolygon((6, 7, 8), 2),
+        ObjectPolygon((7, 4, 8), 3, is_front_face=True),
     )
     return ObjectBlueprint(ObjectType.MEANIE, "MEANIE", verts, polys, 0.92)
 
@@ -274,22 +279,23 @@ def _build_sentry_blueprint() -> ObjectBlueprint:
         PolarVertex(160.0, 0.26, 0.00),
         PolarVertex(224.0, 0.26, 0.00),
         # Mid column (4..7)
-        PolarVertex(32.0,  0.19, 0.52),
-        PolarVertex(96.0,  0.19, 0.52),
-        PolarVertex(160.0, 0.19, 0.52),
-        PolarVertex(224.0, 0.19, 0.52),
+        PolarVertex(32.0,  0.18, 0.52),
+        PolarVertex(96.0,  0.18, 0.52),
+        PolarVertex(160.0, 0.18, 0.52),
+        PolarVertex(224.0, 0.18, 0.52),
         # Shoulder collar (8..11)
-        PolarVertex(16.0,  0.34, 0.85),
-        PolarVertex(80.0,  0.36, 0.85),
-        PolarVertex(176.0, 0.36, 0.85),
-        PolarVertex(240.0, 0.34, 0.85),
-        # Scanning head beak (12..15)
-        PolarVertex(0.0,   0.38, 1.02),   # Sharp forward gaze beak (yaw 0)
-        PolarVertex(76.0,  0.22, 1.05),
-        PolarVertex(128.0, 0.20, 1.05),
-        PolarVertex(180.0, 0.22, 1.05),
-        # Spire top (16)
-        PolarVertex(0.0,   0.05, 1.24),
+        PolarVertex(32.0,  0.34, 0.85),
+        PolarVertex(96.0,  0.34, 0.85),
+        PolarVertex(160.0, 0.34, 0.85),
+        PolarVertex(224.0, 0.34, 0.85),
+        # Head collar (12..15)
+        PolarVertex(32.0,  0.20, 1.06),
+        PolarVertex(96.0,  0.20, 1.06),
+        PolarVertex(160.0, 0.20, 1.06),
+        PolarVertex(224.0, 0.20, 1.06),
+        # Forward gaze beak (16) & Spire top (17)
+        PolarVertex(0.0,   0.38, 0.96),
+        PolarVertex(0.0,   0.00, 1.24),
     )
     polys = (
         # Lower robe/pedestal
@@ -302,17 +308,20 @@ def _build_sentry_blueprint() -> ObjectBlueprint:
         ObjectPolygon((5, 6, 10, 9), 2),
         ObjectPolygon((6, 7, 11, 10), 3),
         ObjectPolygon((7, 4, 8, 11), 1, is_front_face=True),
-        # Directional gaze head
-        ObjectPolygon((11, 8, 12), 1, is_front_face=True),
-        ObjectPolygon((8, 9, 13, 12), 3, is_front_face=True),
-        ObjectPolygon((9, 10, 14, 13), 2),
+        # Head sides & back
+        ObjectPolygon((8, 9, 13, 12), 2),
+        ObjectPolygon((9, 10, 14, 13), 3),
         ObjectPolygon((10, 11, 15, 14), 2),
-        ObjectPolygon((11, 12, 15), 3, is_front_face=True),
+        # Directional triangular gaze beak
+        ObjectPolygon((11, 8, 16), 1, is_front_face=True),
+        ObjectPolygon((8, 12, 16), 3, is_front_face=True),
+        ObjectPolygon((15, 11, 16), 3, is_front_face=True),
+        ObjectPolygon((12, 15, 16), 1, is_front_face=True),
         # Crown spire
-        ObjectPolygon((12, 13, 16), 1, is_front_face=True),
-        ObjectPolygon((13, 14, 16), 3),
-        ObjectPolygon((14, 15, 16), 2),
-        ObjectPolygon((15, 12, 16), 1, is_front_face=True),
+        ObjectPolygon((12, 13, 17), 3),
+        ObjectPolygon((13, 14, 17), 2),
+        ObjectPolygon((14, 15, 17), 3),
+        ObjectPolygon((15, 12, 17), 1, is_front_face=True),
     )
     return ObjectBlueprint(ObjectType.SENTRY, "SENTRY", verts, polys, 1.24)
 
@@ -322,6 +331,8 @@ def _build_sentinel_blueprint() -> ObjectBlueprint:
     ObjectType.SENTINEL (5) — 4 Energy Units.
     The towering overlord atop the Pedestal: regal swept shoulder wings,
     layered chest plates, and a high directional hawk-like head crest.
+    All rings use aligned quadrant angles + triangular beak facets so every
+    polygon is strictly planar and twist-free from every viewing angle.
     """
     verts = (
         # Robe base on pedestal (0..3)
@@ -330,22 +341,23 @@ def _build_sentinel_blueprint() -> ObjectBlueprint:
         PolarVertex(160.0, 0.28, 0.00),
         PolarVertex(224.0, 0.28, 0.00),
         # Narrowed waist (4..7)
-        PolarVertex(32.0,  0.18, 0.56),
-        PolarVertex(96.0,  0.18, 0.56),
-        PolarVertex(160.0, 0.18, 0.56),
-        PolarVertex(224.0, 0.18, 0.56),
+        PolarVertex(32.0,  0.17, 0.56),
+        PolarVertex(96.0,  0.17, 0.56),
+        PolarVertex(160.0, 0.17, 0.56),
+        PolarVertex(224.0, 0.17, 0.56),
         # Swept imperial shoulder wings (8..11)
-        PolarVertex(14.0,  0.38, 0.96),
-        PolarVertex(76.0,  0.44, 0.98),
-        PolarVertex(180.0, 0.44, 0.98),
-        PolarVertex(242.0, 0.38, 0.96),
-        # Forward gaze visor & head (12..15)
-        PolarVertex(0.0,   0.42, 1.14),   # Prominent forward gaze beak (yaw 0)
-        PolarVertex(72.0,  0.24, 1.18),
-        PolarVertex(128.0, 0.22, 1.16),
-        PolarVertex(184.0, 0.24, 1.18),
-        # High imperial crest (16)
-        PolarVertex(0.0,   0.06, 1.42),
+        PolarVertex(32.0,  0.40, 0.96),
+        PolarVertex(96.0,  0.40, 0.96),
+        PolarVertex(160.0, 0.40, 0.96),
+        PolarVertex(224.0, 0.40, 0.96),
+        # Upper head temple collar (12..15)
+        PolarVertex(32.0,  0.22, 1.18),
+        PolarVertex(96.0,  0.22, 1.18),
+        PolarVertex(160.0, 0.22, 1.18),
+        PolarVertex(224.0, 0.22, 1.18),
+        # Prominent forward gaze beak at yaw=0 (16) and High imperial crest apex (17)
+        PolarVertex(0.0,   0.42, 1.08),
+        PolarVertex(0.0,   0.00, 1.42),
     )
     polys = (
         # Lower monolith pillar
@@ -353,22 +365,25 @@ def _build_sentinel_blueprint() -> ObjectBlueprint:
         ObjectPolygon((1, 2, 6, 5), 2),
         ObjectPolygon((2, 3, 7, 6), 3),
         ObjectPolygon((3, 0, 4, 7), 1, is_front_face=True),
-        # Imperial torso & wings
+        # Imperial torso & shoulder wings
         ObjectPolygon((4, 5, 9, 8), 2),
         ObjectPolygon((5, 6, 10, 9), 3),
         ObjectPolygon((6, 7, 11, 10), 2),
         ObjectPolygon((7, 4, 8, 11), 3, is_front_face=True),
-        # Gaze visor & skull
-        ObjectPolygon((11, 8, 12), 1, is_front_face=True),
-        ObjectPolygon((8, 9, 13, 12), 3, is_front_face=True),
+        # Head sides & back
+        ObjectPolygon((8, 9, 13, 12), 3),
         ObjectPolygon((9, 10, 14, 13), 2),
-        ObjectPolygon((10, 11, 15, 14), 2),
-        ObjectPolygon((11, 12, 15), 1, is_front_face=True),
-        # High crown
-        ObjectPolygon((12, 13, 16), 3, is_front_face=True),
-        ObjectPolygon((13, 14, 16), 2),
-        ObjectPolygon((14, 15, 16), 2),
-        ObjectPolygon((15, 12, 16), 3, is_front_face=True),
+        ObjectPolygon((10, 11, 15, 14), 3),
+        # Directional triangular gaze beak on front face
+        ObjectPolygon((11, 8, 16), 1, is_front_face=True),
+        ObjectPolygon((8, 12, 16), 3, is_front_face=True),
+        ObjectPolygon((15, 11, 16), 3, is_front_face=True),
+        ObjectPolygon((12, 15, 16), 1, is_front_face=True),
+        # High imperial crown pyramid
+        ObjectPolygon((12, 13, 17), 2),
+        ObjectPolygon((13, 14, 17), 3),
+        ObjectPolygon((14, 15, 17), 2),
+        ObjectPolygon((15, 12, 17), 1, is_front_face=True),
     )
     return ObjectBlueprint(ObjectType.SENTINEL, "THE SENTINEL", verts, polys, 1.42)
 

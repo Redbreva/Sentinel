@@ -5,10 +5,14 @@ Implements the exact 96-character ASCII bitmap table from the BBC Micro OS 1.20 
 (&C000-&C2FF), including the compact 6px/7px horizontal pitch (`row_byte << 1`)
 described in Pitfall 9 of `CRAMMOND_6502_TO_PYTHON_CONVERSION_GUIDE.md` so that
 42+ characters fit comfortably across a 256-pixel logical Mode 5 canvas.
+
+Draws BBC bitmap glyphs directly onto the target surface via `surface.fill` /
+`surface.set_at` to guarantee crisp, bright RGB colours and 100% transparent
+glyph backgrounds across all macOS SDL2 pixel formats.
 """
 
 from __future__ import annotations
-from typing import Dict, Tuple
+from typing import Dict, List, Tuple
 import pygame
 
 
@@ -59,7 +63,7 @@ BBC_FONT_BITMAPS: Dict[str, Tuple[int, int, int, int, int, int, int, int]] = {
     "J": (0x3E, 0x0C, 0x0C, 0x0C, 0x0C, 0x6C, 0x38, 0x00),
     "K": (0x66, 0x6C, 0x78, 0x70, 0x78, 0x6C, 0x66, 0x00),
     "L": (0x60, 0x60, 0x60, 0x60, 0x60, 0x60, 0x7E, 0x00),
-    "M": (0x63, 0x77, 0x7F, 0x6B, 0x63, 0x63, 0x63, 0x00),
+    "M": (0x66, 0x7E, 0x7E, 0x6A, 0x62, 0x62, 0x62, 0x00),
     "N": (0x66, 0x76, 0x7E, 0x7E, 0x6E, 0x66, 0x66, 0x00),
     "O": (0x3C, 0x66, 0x66, 0x66, 0x66, 0x66, 0x3C, 0x00),
     "P": (0x7C, 0x66, 0x66, 0x7C, 0x60, 0x60, 0x60, 0x00),
@@ -69,7 +73,7 @@ BBC_FONT_BITMAPS: Dict[str, Tuple[int, int, int, int, int, int, int, int]] = {
     "T": (0x7E, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x00),
     "U": (0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x3C, 0x00),
     "V": (0x66, 0x66, 0x66, 0x66, 0x66, 0x3C, 0x18, 0x00),
-    "W": (0x63, 0x63, 0x63, 0x6B, 0x7F, 0x77, 0x63, 0x00),
+    "W": (0x62, 0x62, 0x62, 0x6A, 0x7E, 0x7E, 0x44, 0x00),
     "X": (0x66, 0x66, 0x3C, 0x18, 0x3C, 0x66, 0x66, 0x00),
     "Y": (0x66, 0x66, 0x66, 0x3C, 0x18, 0x18, 0x18, 0x00),
     "Z": (0x7E, 0x06, 0x0C, 0x18, 0x30, 0x60, 0x7E, 0x00),
@@ -88,29 +92,22 @@ class BBCFont:
     """
 
     def __init__(self) -> None:
-        self._glyph_cache: Dict[Tuple[str, Tuple[int, int, int], int], pygame.Surface] = {}
+        # Precompute (rx, ry) pixel coordinates for each character for fast direct drawing
+        self._glyph_pixels: Dict[str, List[Tuple[int, int]]] = {}
+        for ch, rows in BBC_FONT_BITMAPS.items():
+            pts: List[Tuple[int, int]] = []
+            for ry, row_byte in enumerate(rows):
+                if row_byte == 0:
+                    continue
+                # Shift left by 1 bit (`(row_byte << 1) & 0xFF`) per Pitfall 9 so glyphs
+                # sit flush-left inside a compact 6px or 7px advance cell.
+                shifted = (row_byte << 1) & 0xFF
+                for rx in range(8):
+                    if (shifted >> (7 - rx)) & 1:
+                        pts.append((rx, ry))
+            self._glyph_pixels[ch] = pts
+
         self._tt_fonts: Dict[int, pygame.font.Font] = {}
-
-    def _get_glyph(self, ch: str, color: Tuple[int, int, int], scale: int = 1) -> pygame.Surface:
-        key = (ch, color, scale)
-        cached = self._glyph_cache.get(key)
-        if cached is not None:
-            return cached
-
-        rows = BBC_FONT_BITMAPS.get(ch) or BBC_FONT_BITMAPS.get(ch.upper(), BBC_FONT_BITMAPS[" "])
-        surf = pygame.Surface((8 * scale, 8 * scale), pygame.SRCALPHA)
-        for ry, row_byte in enumerate(rows):
-            # Shift left by 1 bit (`(row_byte << 1) & 0xFF`) per Pitfall 9 so glyphs
-            # sit flush-left inside a compact 6px or 7px advance cell.
-            shifted = (row_byte << 1) & 0xFF
-            for rx in range(8):
-                if (shifted >> (7 - rx)) & 1:
-                    if scale == 1:
-                        surf.set_at((rx, ry), color)
-                    else:
-                        surf.fill(color, (rx * scale, ry * scale, scale, scale))
-        self._glyph_cache[key] = surf
-        return surf
 
     def draw_text(
         self,
@@ -122,10 +119,11 @@ class BBCFont:
         scale: int = 1,
         center: bool = False,
         right_align: bool = False,
-        char_advance: int = 6,
+        char_advance: int = 7,
     ) -> int:
         """
-        Draw `text` onto `surface` at `(x, y)` using compact `char_advance * scale` pitch.
+        Draw `text` directly onto `surface` at `(x, y)` using compact
+        `char_advance * scale` pitch.
         Returns the total pixel width rendered.
         """
         if not text:
@@ -138,10 +136,27 @@ class BBCFont:
         elif right_align:
             draw_x = x - total_w
 
+        rgb = (int(color[0]), int(color[1]), int(color[2]))
+        sw, sh = surface.get_width(), surface.get_height()
+
         for i, ch in enumerate(text):
-            if ch != " ":
-                glyph = self._get_glyph(ch, color, scale)
-                surface.blit(glyph, (draw_x + i * step, y))
+            if ch == " ":
+                continue
+            pts = self._glyph_pixels.get(ch) or self._glyph_pixels.get(ch.upper())
+            if not pts:
+                continue
+            cx = draw_x + i * step
+            if scale == 1:
+                for rx, ry in pts:
+                    px = cx + rx
+                    py = y + ry
+                    if 0 <= px < sw and 0 <= py < sh:
+                        surface.set_at((px, py), rgb)
+            else:
+                for rx, ry in pts:
+                    px = cx + rx * scale
+                    py = y + ry * scale
+                    surface.fill(rgb, (px, py, scale, scale))
         return total_w
 
     def get_tt_font(self, size: int) -> pygame.font.Font:

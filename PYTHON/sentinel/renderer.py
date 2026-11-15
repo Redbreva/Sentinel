@@ -74,7 +74,7 @@ class SentinelRenderer:
         self.hires_mode: bool = False
         self.scanlines_enabled: bool = True
         self.phosphor_index: int = 0
-        self.bbc_canvas = pygame.Surface((LOGICAL_W, LOGICAL_H))
+        self.bbc_canvas = pygame.Surface((LOGICAL_W, LOGICAL_H), depth=32)
         self._scanline_overlay: Optional[pygame.Surface] = None
         self._rng = random.Random(1986)
 
@@ -521,7 +521,6 @@ class SentinelRenderer:
                 color=col1,
                 scale=1,
                 center=True,
-                char_advance=6,
             )
 
         # 4. Status Banner at bottom of viewport if active
@@ -543,13 +542,12 @@ class SentinelRenderer:
                 pygame.draw.rect(canvas, (0, 0, 0), (0, ch - 12, cw, 12))
                 self.font.draw_text(
                     canvas,
-                    sim.status_message[:41],
+                    sim.status_message[:35],
                     cw // 2,
                     ch - 10,
                     color=col1,
                     scale=1,
                     center=True,
-                    char_advance=6,
                 )
 
         if paused:
@@ -605,8 +603,8 @@ class SentinelRenderer:
             self.font.draw_hires_text(canvas, "GAME PAUSED", cw // 2, rect.top + 20, color=col1, size=20, center=True)
             self.font.draw_hires_text(canvas, "PRESS P OR SPACE TO RESUME", cw // 2, rect.top + 52, color=col3, size=14, center=True)
         else:
-            self.font.draw_text(canvas, "GAME PAUSED", cw // 2, rect.top + 8, color=col1, center=True, char_advance=6)
-            self.font.draw_text(canvas, "PRESS P TO RESUME", cw // 2, rect.top + 22, color=col3, center=True, char_advance=6)
+            self.font.draw_text(canvas, "GAME PAUSED", cw // 2, rect.top + 8, color=col1, center=True)
+            self.font.draw_text(canvas, "PRESS P TO RESUME", cw // 2, rect.top + 22, color=col3, center=True)
 
     # ------------------------------------------------------------------------
     # Title Screen, Sky-View Landscape Preview, Secret Code, Victory & Lab
@@ -652,29 +650,29 @@ class SentinelRenderer:
         sky_col, col1, col2, col3 = pal
         canvas.fill((0, 0, 0))
 
-        # Draw rotating 3D Sentinel + Pedestal centerpiece
+        # Draw rotating 3D Sentinel + Pedestal centerpiece framed cleanly between header & footer
         pedestal_obj = WorldObject(1, ObjectType.PEDESTAL, 0, 0, 0.0, yaw=turntable_yaw)
         sentinel_obj = WorldObject(2, ObjectType.SENTINEL, 0, 0, 0.50, yaw=turntable_yaw)
-        center_y = int(ch * 0.50)
-        fov = cw * 0.95
+        center_y = int(ch * 0.43)
+        fov = cw * 0.72
         self._draw_world_object(
-            canvas, pedestal_obj, 0.5, 1.15, -2.55, 0.0, 1.0, -0.10, 0.995, cw, ch, center_y, fov, pal, hires
+            canvas, pedestal_obj, 0.5, 1.00, -3.75, 0.0, 1.0, -0.05, 0.9987, cw, ch, center_y, fov, pal, hires
         )
         self._draw_world_object(
-            canvas, sentinel_obj, 0.5, 1.15, -2.55, 0.0, 1.0, -0.10, 0.995, cw, ch, center_y, fov, pal, hires
+            canvas, sentinel_obj, 0.5, 1.00, -3.75, 0.0, 1.0, -0.05, 0.9987, cw, ch, center_y, fov, pal, hires
         )
 
         land_str = f"{selected_landscape:04d}"
         if hires:
-            self.font.draw_hires_text(canvas, "ACORNSOFT / FIREBIRD (1986)", cw // 2, 24, color=col2, size=16, center=True)
-            self.font.draw_hires_text(canvas, "T H E   S E N T I N E L", cw // 2, 54, color=col1, size=36, center=True)
-            self.font.draw_hires_text(canvas, "BY GEOFF CRAMMOND — BBC MICRO MODEL B EDITION", cw // 2, 102, color=col3, size=15, center=True)
+            self.font.draw_hires_text(canvas, "ACORNSOFT / FIREBIRD (1986)", cw // 2, 22, color=col2, size=16, center=True)
+            self.font.draw_hires_text(canvas, "T H E   S E N T I N E L", cw // 2, 50, color=col1, size=36, center=True)
+            self.font.draw_hires_text(canvas, "BY GEOFF CRAMMOND — BBC MICRO MODEL B EDITION", cw // 2, 98, color=col3, size=15, center=True)
 
             self.font.draw_hires_text(
                 canvas,
                 f"CURRENT LANDSCAPE: {land_str}   SECRET CODE: {secret_code}",
                 cw // 2,
-                ch - 210,
+                ch - 220,
                 color=col1,
                 size=18,
                 center=True,
@@ -683,7 +681,7 @@ class SentinelRenderer:
                 canvas,
                 f"HIGHEST LANDSCAPE: {high_landscape:04d}   CONQUERED: {conquered_count}",
                 cw // 2,
-                ch - 178,
+                ch - 186,
                 color=col2,
                 size=15,
                 center=True,
@@ -695,28 +693,28 @@ class SentinelRenderer:
             ]
             for i, line in enumerate(lines):
                 self.font.draw_hires_text(
-                    canvas, line, cw // 2, ch - 125 + i * 28, color=(235, 235, 235), size=14, center=True
+                    canvas, line, cw // 2, ch - 130 + i * 28, color=(235, 235, 235), size=14, center=True
                 )
         else:
-            # Strict <= 41 chars per line at 6px pitch on 256px BBC Mode 5 canvas (Pitfall 9)
-            self.font.draw_text(canvas, "ACORNSOFT / FIREBIRD 1986", cw // 2, 8, color=col2, center=True, char_advance=6)
-            self.font.draw_text(canvas, "THE SENTINEL", cw // 2, 22, color=col1, scale=2, center=True, char_advance=6)
-            self.font.draw_text(canvas, "BY GEOFF CRAMMOND", cw // 2, 42, color=col3, center=True, char_advance=6)
+            # Strict <= 35 chars per line at 7px pitch on 256px BBC Mode 5 canvas (Pitfall 9)
+            self.font.draw_text(canvas, "ACORNSOFT / FIREBIRD 1986", cw // 2, 6, color=col2, center=True)
+            self.font.draw_text(canvas, "THE SENTINEL", cw // 2, 18, color=col1, scale=2, center=True)
+            self.font.draw_text(canvas, "BY GEOFF CRAMMOND", cw // 2, 38, color=col3, center=True)
 
             self.font.draw_text(
-                canvas, f"LANDSCAPE {land_str}  CODE {secret_code}", cw // 2, ch - 68, color=col1, center=True, char_advance=6
+                canvas, f"LANDSCAPE {land_str}  CODE {secret_code}", cw // 2, ch - 72, color=col1, center=True
             )
             self.font.draw_text(
-                canvas, f"BEST:{high_landscape:04d} WON:{conquered_count} PAD:{controller_name[:10]}", cw // 2, ch - 54, color=col2, center=True, char_advance=6
+                canvas, f"BEST:{high_landscape:04d}  WON:{conquered_count}  PAD:{controller_name[:9]}", cw // 2, ch - 58, color=col2, center=True
             )
             self.font.draw_text(
-                canvas, "SPACE:START  F2/C:SECRET CODE  F3:LAB", cw // 2, ch - 36, color=col3, center=True, char_advance=6
+                canvas, "SPACE:START  F2/C:CODE  F3:LAB", cw // 2, ch - 40, color=col3, center=True
             )
             self.font.draw_text(
-                canvas, "S/D/L/,:PAN  A:ABSORB  T/B/R:CREATE", cw // 2, ch - 24, color=col1, center=True, char_advance=6
+                canvas, "S/D/L/,:PAN  A:ABSORB  T/B/R:MAKE", cw // 2, ch - 27, color=col1, center=True
             )
             self.font.draw_text(
-                canvas, "Q:TRANSFER  H:HYPERSPACE  U:U-TURN", cw // 2, ch - 12, color=col2, center=True, char_advance=6
+                canvas, "Q:TRANSFER  H:HYPERSPACE  U:TURN", cw // 2, ch - 14, color=col2, center=True
             )
 
     def render_preview_screen(
@@ -796,16 +794,16 @@ class SentinelRenderer:
             )
         else:
             self.font.draw_text(
-                canvas, f"LANDSCAPE {sim.landscape.landscape_str}", cw // 2, 8, color=col1, scale=2, center=True, char_advance=6
+                canvas, f"LANDSCAPE {sim.landscape.landscape_str}", cw // 2, 8, color=col1, scale=2, center=True
             )
             self.font.draw_text(
-                canvas, f"SECRET CODE {sim.landscape.secret_code}", cw // 2, 28, color=col2, center=True, char_advance=6
+                canvas, f"SECRET CODE {sim.landscape.secret_code}", cw // 2, 28, color=col2, center=True
             )
             self.font.draw_text(
-                canvas, enemies_str[:40], cw // 2, 40, color=col3, center=True, char_advance=6
+                canvas, enemies_str[:35], cw // 2, 40, color=col3, center=True
             )
             self.font.draw_text(
-                canvas, "PRESS SPACE TO ENTER LANDSCAPE", cw // 2, ch - 16, color=col1, center=True, char_advance=6
+                canvas, "PRESS SPACE TO ENTER LANDSCAPE", cw // 2, ch - 16, color=col1, center=True
             )
 
     def render_secret_code_screen(
@@ -856,14 +854,14 @@ class SentinelRenderer:
                 self.font.draw_hires_text(canvas, error_msg, cw // 2, 390, color=(255, 80, 80), size=18, center=True)
             self.font.draw_hires_text(canvas, "TYPE DIGITS 0-9   |   RETURN : CONFIRM   |   ESC : BACK TO TITLE", cw // 2, ch - 80, color=col2, size=15, center=True)
         else:
-            self.font.draw_text(canvas, "SECRET CODE ENTRY", cw // 2, 24, color=col1, scale=2, center=True, char_advance=6)
-            self.font.draw_text(canvas, f"LANDSCAPE (0000-9999): [{land_padded}]", cw // 2, 72, color=c_land, center=True, char_advance=6)
-            self.font.draw_text(canvas, f"SECRET CODE (8 DIGITS): [{code_padded}]", cw // 2, 96, color=c_code, center=True, char_advance=6)
-            self.font.draw_text(canvas, f"CODE FOR {landscape_input.zfill(4)}: {hint_code}", cw // 2, 132, color=col3, center=True, char_advance=6)
-            self.font.draw_text(canvas, "PRESS TAB TO AUTO-FILL CODE", cw // 2, 146, color=col2, center=True, char_advance=6)
+            self.font.draw_text(canvas, "SECRET CODE ENTRY", cw // 2, 24, color=col1, scale=2, center=True)
+            self.font.draw_text(canvas, f"LANDSCAPE (0000-9999): [{land_padded}]", cw // 2, 72, color=c_land, center=True)
+            self.font.draw_text(canvas, f"SECRET CODE (8 DIGITS): [{code_padded}]", cw // 2, 96, color=c_code, center=True)
+            self.font.draw_text(canvas, f"CODE FOR {landscape_input.zfill(4)}: {hint_code}", cw // 2, 132, color=col3, center=True)
+            self.font.draw_text(canvas, "PRESS TAB TO AUTO-FILL CODE", cw // 2, 146, color=col2, center=True)
             if error_msg:
-                self.font.draw_text(canvas, error_msg[:40], cw // 2, 174, color=col3, center=True, char_advance=6)
-            self.font.draw_text(canvas, "0-9:TYPE  RET:ACCEPT  ESC:BACK", cw // 2, ch - 20, color=col1, center=True, char_advance=6)
+                self.font.draw_text(canvas, error_msg[:35], cw // 2, 174, color=col3, center=True)
+            self.font.draw_text(canvas, "0-9:TYPE  RET:ACCEPT  ESC:BACK", cw // 2, ch - 20, color=col1, center=True)
 
     def render_victory_or_gameover(
         self,
@@ -900,12 +898,12 @@ class SentinelRenderer:
                 self.font.draw_hires_text(canvas, f"SECRET CODE: {sim.next_secret_code}", cw // 2, 320, color=col1, size=30, center=True)
                 self.font.draw_hires_text(canvas, "PRESS SPACE OR RETURN TO ADVANCE TO NEXT LANDSCAPE", cw // 2, ch - 90, color=col2, size=16, center=True)
             else:
-                self.font.draw_text(canvas, f"LANDSCAPE {sim.landscape.landscape_str} WON!", cw // 2, 36, color=col1, scale=2, center=True, char_advance=6)
-                self.font.draw_text(canvas, f"ENERGY SKIP: +{sim.player_energy} LEVELS", cw // 2, 78, color=col2, center=True, char_advance=6)
-                self.font.draw_text(canvas, f"NEXT LANDSCAPE: {next_str}", cw // 2, 108, color=col3, scale=2, center=True, char_advance=6)
-                self.font.draw_text(canvas, "SECRET CODE:", cw // 2, 144, color=col2, center=True, char_advance=6)
-                self.font.draw_text(canvas, sim.next_secret_code, cw // 2, 162, color=col1, scale=2, center=True, char_advance=6)
-                self.font.draw_text(canvas, "PRESS SPACE FOR NEXT LEVEL", cw // 2, ch - 22, color=col1, center=True, char_advance=6)
+                self.font.draw_text(canvas, f"LANDSCAPE {sim.landscape.landscape_str} WON!", cw // 2, 36, color=col1, scale=2, center=True)
+                self.font.draw_text(canvas, f"ENERGY SKIP: +{sim.player_energy} LEVELS", cw // 2, 78, color=col2, center=True)
+                self.font.draw_text(canvas, f"NEXT: {next_str}", cw // 2, 108, color=col3, scale=2, center=True)
+                self.font.draw_text(canvas, "SECRET CODE:", cw // 2, 144, color=col2, center=True)
+                self.font.draw_text(canvas, sim.next_secret_code, cw // 2, 162, color=col1, scale=2, center=True)
+                self.font.draw_text(canvas, "PRESS SPACE FOR NEXT LEVEL", cw // 2, ch - 22, color=col1, center=True)
         else:
             if hires:
                 self.font.draw_hires_text(canvas, "Y O U   H A V E   B E E N   A B S O R B E D", cw // 2, 140, color=col3, size=28, center=True)
@@ -913,10 +911,10 @@ class SentinelRenderer:
                 self.font.draw_hires_text(canvas, f"LANDSCAPE {sim.landscape.landscape_str} SECRET CODE: {sim.landscape.secret_code}", cw // 2, 280, color=col2, size=18, center=True)
                 self.font.draw_hires_text(canvas, "PRESS SPACE TO RETRY LANDSCAPE   |   ESC FOR TITLE", cw // 2, ch - 90, color=col1, size=16, center=True)
             else:
-                self.font.draw_text(canvas, "ABSORBED!", cw // 2, 46, color=col3, scale=2, center=True, char_advance=6)
-                self.font.draw_text(canvas, sim.game_over_reason[:40], cw // 2, 92, color=col1, center=True, char_advance=6)
-                self.font.draw_text(canvas, f"CODE FOR {sim.landscape.landscape_str}: {sim.landscape.secret_code}", cw // 2, 124, color=col2, center=True, char_advance=6)
-                self.font.draw_text(canvas, "SPACE:RETRY   ESC:TITLE", cw // 2, ch - 22, color=col1, center=True, char_advance=6)
+                self.font.draw_text(canvas, "ABSORBED!", cw // 2, 46, color=col3, scale=2, center=True)
+                self.font.draw_text(canvas, sim.game_over_reason[:35], cw // 2, 92, color=col1, center=True)
+                self.font.draw_text(canvas, f"CODE FOR {sim.landscape.landscape_str}: {sim.landscape.secret_code}", cw // 2, 124, color=col2, center=True)
+                self.font.draw_text(canvas, "SPACE:RETRY   ESC:TITLE", cw // 2, ch - 22, color=col1, center=True)
 
     # ------------------------------------------------------------------------
     # 6502 Algorithm Experiment Lab (`F3`)
