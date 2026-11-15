@@ -155,6 +155,7 @@ Landscape `0000` (Secret Code: `06045387`) is the ideal training ground because 
 | **`P`** | **Pause / Resume** game |
 | **`F2`** | Enter any **Landscape (`0000`–`9999`) & Secret Code** *(press `TAB` to auto-fill the valid code!)* |
 | **`F3`** | Open the **6502 Algorithm Experiment Lab** (shows a live 2D overhead map of all flat squares!) |
+| **`F11`** | Toggle **Training Mode** (`25` starting Energy / `+5` extra Robot lives, **10% enemy drain speed**, and a clear `TRAINING MODE` status label; high scores do not count) |
 | **`F12`** | Switch between **1986 BBC Mode 5** (classic SN76489 sound) and **1024×992 Hi-Res Mode** (warm modern ambient synth sound) |
 
 ---

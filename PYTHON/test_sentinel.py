@@ -296,21 +296,43 @@ class TestSentinel6502Conversion(unittest.TestCase):
         """
         game = SentinelGame(headless=True)
 
-        # 1. Verify F10 and F11 are cleared on the function key strip
+        # 1. Verify F10 is cleared and F11 is TRAINING mode on the function key strip
         btn_f10 = game.key_strip.buttons[9]
         btn_f11 = game.key_strip.buttons[10]
         self.assertEqual(btn_f10.f_label, "F10")
         self.assertEqual(btn_f10.title, "")
         self.assertEqual(btn_f10.status_key, "")
         self.assertEqual(btn_f11.f_label, "F11")
-        self.assertEqual(btn_f11.title, "")
-        self.assertEqual(btn_f11.status_key, "")
+        self.assertEqual(btn_f11.title, "TRAINING")
+        self.assertEqual(btn_f11.status_key, "training")
 
-        # Verify BBC mode stays in CLASSIC colours with scanlines enabled even if F10/F11 pressed
+        # Verify BBC mode stays in CLASSIC colours with scanlines enabled
         game.trigger_function_key(10)
-        game.trigger_function_key(11)
         self.assertTrue(game.renderer.scanlines_enabled)
         self.assertEqual(game.renderer.phosphor_mode, "CLASSIC")
+
+        # Verify F11 toggles Training Mode (+5 Robot lives = 25 energy, 10% drain, no high scores)
+        self.assertFalse(game.training_mode)
+        self.assertEqual(game.sim.player_energy, 10)
+        game.trigger_function_key(11)
+        self.assertTrue(game.training_mode)
+        self.assertTrue(game.sim.training_mode)
+        self.assertTrue(game.sim.used_training_on_level)
+        self.assertEqual(game.sim.player_energy, 25)
+        self.assertIn("TRAINING MODE", game.sim.status_message)
+
+        # Verify high scores do not count when a landscape is won in Training Mode
+        prev_conquered = game.conquered_count
+        prev_high = game.highest_landscape
+        game.state = GameState.PLAYING
+        game.sim._complete_landscape()
+        game.step_frame(1.0 / 60.0)
+        self.assertEqual(game.conquered_count, prev_conquered)
+        self.assertEqual(game.highest_landscape, prev_high)
+
+        # Toggle Training Mode back off
+        game.trigger_function_key(11)
+        self.assertFalse(game.training_mode)
 
         # 2. Verify F12 toggles both Hi-Res renderer and modern non-irritating sound bank
         self.assertFalse(game.renderer.hires_mode)

@@ -75,6 +75,7 @@ class SentinelRenderer:
         self.scanlines_enabled: bool = True
         self.phosphor_index: int = 0
         self.aim_sensitivity_pct: int = 100
+        self.training_mode: bool = False
         self.bbc_canvas = pygame.Surface((LOGICAL_W, LOGICAL_H), depth=32)
         self._scanline_overlay: Optional[pygame.Surface] = None
         self._rng = random.Random(1986)
@@ -493,12 +494,12 @@ class SentinelRenderer:
                         c = col1 if self._rng.random() < 0.6 else col3
                         canvas.fill(c, (px, py, dot_size, dot_size))
 
-        # 3. Center HUD Telemetry (Landscape #, Energy Total, Altitude, Aim Sensitivity)
-        info_str = f"L:{sim.landscape.landscape_str} E:{sim.player_energy:02d} A:{int(sim.player_standing_altitude)}"
+        # 3. Center HUD Telemetry (Landscape #, Energy Total, Altitude, Aim Sensitivity, Training Mode)
         if hires:
+            train_tag = "   [TRAINING MODE]" if sim.training_mode else ""
             self.font.draw_hires_text(
                 canvas,
-                f"LANDSCAPE {sim.landscape.landscape_str}   ENERGY {sim.player_energy:02d}   ALT {int(sim.player_standing_altitude)}   AIM {self.aim_sensitivity_pct}% (-/+)",
+                f"LANDSCAPE {sim.landscape.landscape_str}   ENERGY {sim.player_energy:02d}   ALT {int(sim.player_standing_altitude)}   AIM {self.aim_sensitivity_pct}%{train_tag}",
                 cw // 2,
                 13,
                 color=col1,
@@ -506,6 +507,11 @@ class SentinelRenderer:
                 center=True,
             )
         else:
+            info_str = (
+                f"L:{sim.landscape.landscape_str} E:{sim.player_energy:02d} A:{int(sim.player_standing_altitude)} TRAIN"
+                if sim.training_mode
+                else f"L:{sim.landscape.landscape_str} E:{sim.player_energy:02d} A:{int(sim.player_standing_altitude)}"
+            )
             self.font.draw_text(
                 canvas,
                 info_str,
@@ -516,15 +522,26 @@ class SentinelRenderer:
                 center=True,
             )
 
-        # 4. Status Banner at bottom of viewport if active
-        if sim.status_message:
+        # 4. Status Banner at bottom of viewport (always shown in TRAINING MODE, or when status_message active)
+        banner_msg = sim.status_message
+        if sim.training_mode:
+            if not banner_msg:
+                banner_msg = (
+                    "TRAINING MODE — +5 LIVES & 10% DRAIN (HIGH SCORES DO NOT COUNT)"
+                    if hires
+                    else "TRAINING MODE (10% DRAIN / NO SAVE)"
+                )
+            elif "TRAINING MODE" not in banner_msg.upper():
+                banner_msg = f"TRAINING MODE: {banner_msg}"
+
+        if banner_msg:
             if hires:
-                banner_rect = pygame.Rect(cw // 2 - 310, ch - 38, 620, 28)
+                banner_rect = pygame.Rect(cw // 2 - 350, ch - 38, 700, 28)
                 pygame.draw.rect(canvas, (0, 0, 0), banner_rect, border_radius=4)
                 pygame.draw.rect(canvas, col1, banner_rect, 1, border_radius=4)
                 self.font.draw_hires_text(
                     canvas,
-                    sim.status_message[:56],
+                    banner_msg[:64],
                     cw // 2,
                     ch - 33,
                     color=col1,
@@ -535,7 +552,7 @@ class SentinelRenderer:
                 pygame.draw.rect(canvas, (0, 0, 0), (0, ch - 12, cw, 12))
                 self.font.draw_text(
                     canvas,
-                    sim.status_message[:35],
+                    banner_msg[:35],
                     cw // 2,
                     ch - 10,
                     color=col1,
@@ -661,9 +678,10 @@ class SentinelRenderer:
             self.font.draw_hires_text(canvas, "T H E   S E N T I N E L", cw // 2, 50, color=col1, size=36, center=True)
             self.font.draw_hires_text(canvas, "BY GEOFF CRAMMOND — BBC MICRO MODEL B EDITION", cw // 2, 98, color=col3, size=15, center=True)
 
+            mode_tag = "   |   TRAINING MODE ON (F11)" if self.training_mode else ""
             self.font.draw_hires_text(
                 canvas,
-                f"CURRENT LANDSCAPE: {land_str}   SECRET CODE: {secret_code}",
+                f"CURRENT LANDSCAPE: {land_str}   SECRET CODE: {secret_code}{mode_tag}",
                 cw // 2,
                 ch - 210,
                 color=col1,
@@ -695,7 +713,12 @@ class SentinelRenderer:
             self.font.draw_text(canvas, "BY GEOFF CRAMMOND", cw // 2, 38, color=col3, center=True)
 
             self.font.draw_text(
-                canvas, f"LANDSCAPE {land_str}  CODE {secret_code}", cw // 2, ch - 72, color=col1, center=True
+                canvas,
+                f"TRAINING MODE  L:{land_str}  {secret_code}" if self.training_mode else f"LANDSCAPE {land_str}  CODE {secret_code}",
+                cw // 2,
+                ch - 72,
+                color=col1,
+                center=True,
             )
             self.font.draw_text(
                 canvas, f"BEST:{high_landscape:04d} AIM:{self.aim_sensitivity_pct}% PAD:{controller_name[:7]}", cw // 2, ch - 58, color=col2, center=True
@@ -889,6 +912,8 @@ class SentinelRenderer:
                 self.font.draw_hires_text(canvas, f"REMAINING ENERGY BONUS: +{sim.player_energy} LANDSCAPES", cw // 2, 180, color=col2, size=20, center=True)
                 self.font.draw_hires_text(canvas, f"NEXT LANDSCAPE: {next_str}", cw // 2, 260, color=col3, size=26, center=True)
                 self.font.draw_hires_text(canvas, f"SECRET CODE: {sim.next_secret_code}", cw // 2, 320, color=col1, size=30, center=True)
+                if sim.used_training_on_level or sim.training_mode:
+                    self.font.draw_hires_text(canvas, "TRAINING MODE — HIGH SCORE NOT RECORDED", cw // 2, 385, color=col3, size=18, center=True)
                 self.font.draw_hires_text(canvas, "PRESS SPACE OR RETURN TO ADVANCE TO NEXT LANDSCAPE", cw // 2, ch - 90, color=col2, size=16, center=True)
             else:
                 self.font.draw_text(canvas, f"LANDSCAPE {sim.landscape.landscape_str} WON!", cw // 2, 36, color=col1, scale=2, center=True)
@@ -896,6 +921,8 @@ class SentinelRenderer:
                 self.font.draw_text(canvas, f"NEXT: {next_str}", cw // 2, 108, color=col3, scale=2, center=True)
                 self.font.draw_text(canvas, "SECRET CODE:", cw // 2, 144, color=col2, center=True)
                 self.font.draw_text(canvas, sim.next_secret_code, cw // 2, 162, color=col1, scale=2, center=True)
+                if sim.used_training_on_level or sim.training_mode:
+                    self.font.draw_text(canvas, "TRAINING MODE - NO HIGH SCORE", cw // 2, 196, color=col3, center=True)
                 self.font.draw_text(canvas, "PRESS SPACE FOR NEXT LEVEL", cw // 2, ch - 22, color=col1, center=True)
         else:
             if hires:

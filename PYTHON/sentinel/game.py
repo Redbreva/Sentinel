@@ -88,11 +88,14 @@ class SentinelGame:
         self.state: str = GameState.TITLE
         self.return_state_from_lab: str = GameState.TITLE
         self.authentic_fps: bool = False
+        self.training_mode: bool = False
         self.paused: bool = False
         self.running: bool = True
 
         self.selected_landscape: int = 0
-        self.sim: SentinelGameplay = SentinelGameplay(0, authentic_fps=self.authentic_fps)
+        self.sim: SentinelGameplay = SentinelGameplay(
+            0, authentic_fps=self.authentic_fps, training_mode=self.training_mode
+        )
 
         # Secret code entry buffer
         self.landscape_input: str = "0000"
@@ -150,12 +153,19 @@ class SentinelGame:
         self.renderer.hires_mode = hires
         self.sound.modern_mode = hires
 
+    def toggle_training_mode(self) -> bool:
+        self.training_mode = not self.training_mode
+        self.renderer.training_mode = self.training_mode
+        self.sim.set_training_mode(self.training_mode)
+        self.sound.play("sights")
+        return self.training_mode
+
     # ------------------------------------------------------------------------
     # Function Key & Action Dispatch
     # ------------------------------------------------------------------------
 
     def trigger_function_key(self, f_num: int) -> None:
-        """Execute BBC red function key `F1`..`F12` (`F10` and `F11` cleared)."""
+        """Execute BBC red function key `F1`..`F12` (`F10` cleared, `F11` Training Mode)."""
         if f_num == 1:
             # Start / Reset Landscape 0000
             self.start_landscape(0)
@@ -186,21 +196,24 @@ class SentinelGame:
         elif f_num == 9:
             if self.state == GameState.PLAYING:
                 self.sim.action_hyperspace()
-        elif f_num in (10, 11):
-            # F10 and F11 are cleared on the function key strip; BBC mode stays in
-            # classic colours with scanlines enabled.
+        elif f_num == 10:
+            # F10 is cleared on the function key strip
             pass
+        elif f_num == 11:
+            self.toggle_training_mode()
         elif f_num == 12:
             new_mode = self.renderer.toggle_renderer_mode()
             self.sound.modern_mode = new_mode
 
     def start_landscape(self, landscape_num: int) -> None:
         self.selected_landscape = int(landscape_num) % 10000
+        self.sim.training_mode = self.training_mode
         self.sim.load_landscape(self.selected_landscape)
-        self.unlocked_codes[f"{self.selected_landscape:04d}"] = self.sim.landscape.secret_code
-        if self.selected_landscape > self.highest_landscape:
-            self.highest_landscape = self.selected_landscape
-        self._save_records()
+        if not self.training_mode:
+            self.unlocked_codes[f"{self.selected_landscape:04d}"] = self.sim.landscape.secret_code
+            if self.selected_landscape > self.highest_landscape:
+                self.highest_landscape = self.selected_landscape
+            self._save_records()
         self.paused = False
         self.state = GameState.PREVIEW
 
@@ -450,13 +463,14 @@ class SentinelGame:
             self.sound.flush_events(self.sim.sound_events)
 
             if self.sim.level_won:
-                self.conquered_count += 1
-                next_str = f"{self.sim.next_landscape_num:04d}"
-                self.unlocked_codes[next_str] = self.sim.next_secret_code
-                if self.sim.next_landscape_num > self.highest_landscape:
-                    self.highest_landscape = self.sim.next_landscape_num
                 self.selected_landscape = self.sim.next_landscape_num
-                self._save_records()
+                if not self.training_mode and not self.sim.used_training_on_level:
+                    self.conquered_count += 1
+                    next_str = f"{self.sim.next_landscape_num:04d}"
+                    self.unlocked_codes[next_str] = self.sim.next_secret_code
+                    if self.sim.next_landscape_num > self.highest_landscape:
+                        self.highest_landscape = self.sim.next_landscape_num
+                    self._save_records()
                 self.state = GameState.OUTCOME
             elif self.sim.game_over:
                 self.controller.rumble(0.8, 0.9, 300)
@@ -505,6 +519,7 @@ class SentinelGame:
             "absorb": f"E:{self.sim.player_energy:02d}",
             "transfer": f"A:{int(self.sim.player_standing_altitude)}",
             "hyperspace": "-3 E",
+            "training": "ON" if self.training_mode else "OFF",
             "renderer": "HI-RES" if self.renderer.hires_mode else "BBC 86",
         }
         mouse_pos: Optional[tuple] = pygame.mouse.get_pos() if not self.headless else None

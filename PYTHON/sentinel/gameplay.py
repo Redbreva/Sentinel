@@ -50,6 +50,12 @@ EYE_HEIGHT_ABOVE_SURFACE: float = 1.25
 # Initial player energy on every landscape (3 Robots [9] + 1 Tree [1] = 10 units)
 INITIAL_PLAYER_ENERGY: int = 10
 
+# Initial player energy in Training Mode (1 Golden Robot [15] + 3 Robots [9] + 1 Tree [1] = 25 units / 8 Robot lives)
+TRAINING_INITIAL_ENERGY: int = 25
+
+# In Training Mode, each enemy drain pulse is only 10% of the standard 1-unit drain
+TRAINING_DRAIN_RATE: float = 0.10
+
 # Golden Robot icon value in the HUD energy bar
 GOLDEN_ROBOT_ENERGY: int = 15
 
@@ -75,15 +81,19 @@ class SentinelGameplay:
     Active simulation state for a landscape in The Sentinel.
     """
 
-    def __init__(self, landscape_num: int = 0, authentic_fps: bool = False) -> None:
+    def __init__(self, landscape_num: int = 0, authentic_fps: bool = False, training_mode: bool = False) -> None:
         self.authentic_fps: bool = authentic_fps
+        self.training_mode: bool = training_mode
+        self.used_training_on_level: bool = training_mode
+        self._training_boost_granted: bool = training_mode
+        self.training_drain_accum: float = 0.0
         self.lfsr: SeedLFSR = SeedLFSR(landscape_num)
         self.landscape: LandscapeData = generate_landscape(landscape_num)
         self.objects: List[WorldObject] = []
         self.next_obj_id: int = 1
 
         # Player state
-        self.player_energy: int = INITIAL_PLAYER_ENERGY
+        self.player_energy: int = TRAINING_INITIAL_ENERGY if training_mode else INITIAL_PLAYER_ENERGY
         self.player_robot_id: int = -1
         self.player_tx: int = 0
         self.player_tz: int = 0
@@ -147,7 +157,10 @@ class SentinelGameplay:
         ]
         self.next_obj_id = max((o.obj_id for o in self.objects), default=0) + 1
 
-        self.player_energy = INITIAL_PLAYER_ENERGY
+        self.used_training_on_level = self.training_mode
+        self._training_boost_granted = self.training_mode
+        self.training_drain_accum = 0.0
+        self.player_energy = TRAINING_INITIAL_ENERGY if self.training_mode else INITIAL_PLAYER_ENERGY
         self.player_tx, self.player_tz = self.landscape.player_start_tile
         self.camera_yaw = self.landscape.player_start_yaw
         self.camera_pitch = -4.0
@@ -159,7 +172,11 @@ class SentinelGameplay:
         self.level_won = False
         self.game_over = False
         self.game_over_reason = ""
-        self.status_message = f"LANDSCAPE {self.landscape.landscape_str}"
+        self.status_message = (
+            f"TRAINING MODE — LANDSCAPE {self.landscape.landscape_str}"
+            if self.training_mode
+            else f"LANDSCAPE {self.landscape.landscape_str}"
+        )
         self.status_timer = 2.5
 
         # Locate the player's starting Robot object
@@ -170,6 +187,29 @@ class SentinelGameplay:
                 break
 
         self.last_gaze_hit = self.follow_gaze_vector()
+
+    def set_training_mode(self, enabled: bool) -> bool:
+        """
+        Enable or disable Training Mode (`F11`):
+          - Grants +15 extra energy (+5 extra Robot lives / 1 Golden Robot) once per level
+          - Reduces enemy gaze energy drain to 10% of standard (`0.1` energy per drain cycle)
+          - Marks `used_training_on_level = True` so high scores do not count
+        """
+        self.training_mode = bool(enabled)
+        if self.training_mode:
+            self.used_training_on_level = True
+            if not self._training_boost_granted:
+                self.player_energy += (TRAINING_INITIAL_ENERGY - INITIAL_PLAYER_ENERGY)
+                self._training_boost_granted = True
+            self.set_status("TRAINING MODE: +5 LIVES & 10% DRAIN (NO HIGH SCORE)", 3.0)
+        else:
+            self.training_drain_accum = 0.0
+            self.set_status("TRAINING MODE OFF (STANDARD DRAIN)", 2.4)
+        return self.training_mode
+
+    def toggle_training_mode(self) -> bool:
+        """Toggle Training Mode (`F11`) and return the new state."""
+        return self.set_training_mode(not self.training_mode)
 
     # ------------------------------------------------------------------------
     # Tile & Stack Queries
@@ -1019,19 +1059,37 @@ class SentinelGameplay:
                     max_exposure = max(max_exposure, 2)
                     obj.target_locked = True
                     obj.drain_timer += ticks
-                    # Drain 1 energy unit every ~18 ticks (~1.44 seconds) while locked on
+                    # Drain every ~18 ticks (~1.44s); in Training Mode each drain is only 10% of standard!
                     if obj.drain_timer >= 18.0:
                         obj.drain_timer -= 18.0
-                        if self.player_energy > 0:
-                            self.player_energy -= 1
-                            self._spawn_tree_from_drained_energy()
-                            self.sound_events.append("drain")
-                            self._set_status("ENERGY DRAINED BY ENEMY GAZE!", "error")
+                        if self.training_mode:
+                            self.training_drain_accum = round(self.training_drain_accum + TRAINING_DRAIN_RATE, 4)
+                            if self.training_drain_accum >= 1.0 - 1e-6:
+                                self.training_drain_accum = max(0.0, round(self.training_drain_accum - 1.0, 4))
+                                if self.player_energy > 0:
+                                    self.player_energy -= 1
+                                    self._spawn_tree_from_drained_energy()
+                                    self.sound_events.append("drain")
+                                    self._set_status("TRAINING MODE: 1 ENERGY DRAINED (10x SLOWER)", "error")
+                                else:
+                                    self.game_over = True
+                                    self.game_over_reason = f"ABSORBED BY {obj.obj_type.name} ON LANDSCAPE {self.landscape.landscape_str}"
+                                    self.sound_events.append("game_over")
+                                    return
+                            else:
+                                pct = int(round(self.training_drain_accum * 100))
+                                self._set_status(f"TRAINING MODE: GAZE DRAIN {pct}% (10% RATE)")
                         else:
-                            self.game_over = True
-                            self.game_over_reason = f"ABSORBED BY {obj.obj_type.name} ON LANDSCAPE {self.landscape.landscape_str}"
-                            self.sound_events.append("game_over")
-                            return
+                            if self.player_energy > 0:
+                                self.player_energy -= 1
+                                self._spawn_tree_from_drained_energy()
+                                self.sound_events.append("drain")
+                                self._set_status("ENERGY DRAINED BY ENEMY GAZE!", "error")
+                            else:
+                                self.game_over = True
+                                self.game_over_reason = f"ABSORBED BY {obj.obj_type.name} ON LANDSCAPE {self.landscape.landscape_str}"
+                                self.sound_events.append("game_over")
+                                return
                 else:
                     obj.target_locked = False
                     obj.drain_timer = 0.0
@@ -1039,7 +1097,7 @@ class SentinelGameplay:
                         max_exposure = max(max_exposure, 1)
                         obj.tactic_timer -= ticks
                         if obj.tactic_timer <= 0.0:
-                            obj.tactic_timer = 20.0
+                            obj.tactic_timer = 35.0 if self.training_mode else 20.0
                             self._spawn_meanie_near_player()
 
                     # Rotate by 1 step (+-20 binary angle units = +-28.125 deg) when rotate_timer expires
@@ -1053,7 +1111,7 @@ class SentinelGameplay:
                 max_exposure = max(max_exposure, 1)
                 obj.rotate_timer -= ticks
                 if obj.rotate_timer <= 0.0:
-                    obj.rotate_timer = 3.5
+                    obj.rotate_timer = 12.0 if self.training_mode else 3.5
                     obj.yaw = (obj.yaw + 20.0) % 256.0
                     self.sound_events.append("meanie_step")
                     # Check if Meanie is now facing the player -> forces hyperspace if energy >= 3
@@ -1068,6 +1126,10 @@ class SentinelGameplay:
             self._revert_active_meanie()
 
         self.exposure_level = max_exposure
+
+    def set_status(self, msg: str, duration: float = 2.4) -> None:
+        self.status_message = msg
+        self.status_timer = duration
 
     def _set_status(self, msg: str, sound: Optional[str] = None) -> None:
         self.status_message = msg
