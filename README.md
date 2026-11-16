@@ -3,12 +3,13 @@
 A standalone implementation of **Geoff Crammond's groundbreaking 1986 3D strategy title *The Sentinel*** for the BBC Micro Model B, built directly from **Mark Moxon's fully documented 6502 source code breakdown and disassembly** ([thesentinel.bbcelite.com](https://thesentinel.bbcelite.com/)) ably assisted by Gemini Hydrogen AI.
 There are two version, Python & Rust. These are (to the best of my knowledge) functionally identical to each other.
 
-The original 6502 code was ported to be as accurate to the original as possible, and this is the default mode. 
-However it was then 'enhanced' with modern audio, and hi-Res Graphics (User selectable choice between the two modes).
+The original 6502 code was ported to be as accurate to the original as possible, and this is the default mode.
+Once running, it was then 'enhanced' with modern audio, and Hi-Res Graphics (User selectable choice between the two modes).
 - Added controller support (PS5 Dual Shock & XBOX controllers supported). 
 - An optional 'Training' mode to allow new users to get familiar - more lives, higher energy starting values, and slower energy drain when being attacked. 
 - The game window is resizable, and can be switched to full screen.
 - The user guide was re-generated with updated control information and hi-res graphics.
+
 NOTE: The PC version is untested, as I have not got a machine to test it on...
 
 ---
