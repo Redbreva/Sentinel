@@ -1,9 +1,15 @@
 # Acornsoft THE SENTINEL (1986 BBC Model B Edition) — Python & Rust port
 
-A standalone implementation of **Geoff Crammond's groundbreaking 1986 3D strategy title *The Sentinel*** for the BBC Micro Model B, built directly from **Mark Moxon's fully documented 6502 source code breakdown and disassembly** ([thesentinel.bbcelite.com](https://thesentinel.bbcelite.com/)) There are two version, Python & Rust. These are (or should be) functionally identical to each other.
-The original 6502 code was ported to be as accurate to the original as possible, and this is the default, however it was then 'enhanced' with modern audio, and hi-Res Graphics (User selectable choice between the two modes), also added controller support (PS5 Dual Shock & XBOX controllers supported). An optional 'Training' mode to allow new users to get familiar - more lives, higher energy starting values, and slower energy drain when being attacked. The window is resizable, and can be switched to full screen.
-The user guide was re-generated with updated control information and hi-res graphics.
-The PC version is untested, as I have not got a machine to test it on...
+A standalone implementation of **Geoff Crammond's groundbreaking 1986 3D strategy title *The Sentinel*** for the BBC Micro Model B, built directly from **Mark Moxon's fully documented 6502 source code breakdown and disassembly** ([thesentinel.bbcelite.com](https://thesentinel.bbcelite.com/)) ably assisted by Gemini Hydrogen AI.
+There are two version, Python & Rust. These are (to the best of my knowledge) functionally identical to each other.
+
+The original 6502 code was ported to be as accurate to the original as possible, and this is the default mode. 
+However it was then 'enhanced' with modern audio, and hi-Res Graphics (User selectable choice between the two modes).
+- Added controller support (PS5 Dual Shock & XBOX controllers supported). 
+- An optional 'Training' mode to allow new users to get familiar - more lives, higher energy starting values, and slower energy drain when being attacked. 
+- The game window is resizable, and can be switched to full screen.
+- The user guide was re-generated with updated control information and hi-res graphics.
+NOTE: The PC version is untested, as I have not got a machine to test it on...
 
 ---
 
@@ -14,22 +20,16 @@ The PC version is untested, as I have not got a machine to test it on...
   - 1986 BBC Micro SN76489 Sound Chip: Authentic 4-channel square-wave & LFSR noise synthesis in BBC 86 mode.
   - Native Hi-Res Vector/Polygon Mode: 1024×992
   - Modern Sound System**: Warm, polyphonic sine/triangle synth chords, soft sub-bass heartbeats, and gentle pentatonic chimes when in H-Res mode
+
 - **Exposure Static Scanner Box** (clear when hidden, half-density static when your head is spotted, intense full-density static when an enemy locks onto your tile).
+
 - **DualShock / DualSense & Xbox Controller Support + Adjustable Aiming Sensitivity**:
   - Full USB/Bluetooth gamepad support where movement speed is **smoothly proportional to stick travel**
   - `L2`/`LT` fine-aim damper and `R2`/`RT` fast-pan boost).
   - Adjustable **Aiming Sensitivity** (`25% FINE` to `200% FAST` via `-`/`=` or `[`/`]`), automatic keyboard tap ramp-in, and `SHIFT` fine-aim precision clutch.
+
 - **Authentic 40-Bit LFSR & 11-Step Procedural Landscape Generator (`GenerateLandscape`)**:
-  - Generates all **10,000 deterministic landscapes (`0000` to `9999`)** from their 16-bit BCD seed:
-    1. Seeds `seedNumberLFSR[0..4]` in BCD with bit 16 set.
-    2. Flushes 81 initial LFSR bytes.
-    3. Computes `tileDataMultiplier` (`14..36`) via `GetNextSeed0To22() + 14`.
-    4. Populates the 32×32 corner grid with 1,024 LFSR seed values.
-    5. Runs two 4-corner moving-average smoothing passes (`SmoothTileData`).
-    6. Scales elevations into `[1..11]` (`ScaleTileData`).
-    7. Runs two corner despiking passes (`SmoothTileCorners`) and enforces unit-slope tile geometry (`GetTileShape` `0..15`).
-    8. Spawns **The Pedestal** (`6`) and **The Sentinel** (`5`) on the highest peak, up to 7 **Sentries** (`4`) on commanding ridges (for landscapes `>= 0010`), the **Player Robot** (`2`) in a valley, and **Trees** (`0`) across remaining flat tiles.
-    9. Computes deterministic 8-digit BCD **Secret Codes** (with Landscape `0000` using its iconic manual code **`06045387`**).
+
 - **Interactive Algorithm Experiment Lab (`F3`)**:
   - Inspect the live 31×31 elevation/flatness heatmap, 40-bit LFSR state bytes, tile data multiplier, and all 7 polar-coordinate 3D object blueprints (`0: TREE` through `6: PEDESTAL`).
 
