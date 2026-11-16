@@ -1,5 +1,5 @@
 <div align="center" class="cover-page" style="background-color: #000000; padding: 18px 0;">
-  <img src="docs/images/00_cover_title_art.png" alt="the SENTINEL — Acornsoft / Firebird Cover" width="520" />
+  <img src="./docs/images/00_cover_title_art.png" alt="the SENTINEL — Acornsoft / Firebird Cover" width="520" />
 </div>
 
 <div class="page-break" style="page-break-after: always;"></div>
@@ -25,7 +25,6 @@ As you move about the individual landscapes, avoiding the withering stare of the
 
 Drawing on your remaining energy, you must now Hyperspace to a new world where a fresh challenge awaits - only 9,999 worlds to go and victory will be yours.
 
-<p align="center" class="page-num">1</p>
 <div class="page-break" style="page-break-after: always;"></div>
 
 ## GETTING STARTED
@@ -55,7 +54,6 @@ The screen will be prompting you to press **`SPACE`** or **`RETURN`**, so press 
 
 You are now in the landscape.
 
-<p align="center" class="page-num">2</p>
 <div class="page-break" style="page-break-after: always;"></div>
 
 ## SIGHTS & VIEWPOINT CONTROLS
@@ -83,7 +81,6 @@ By holding both horizontal and vertical keys (or deflecting the controller stick
 
 So now that you have discovered the principles of viewing the landscape, spend some time getting used to changing the viewpoint of your Synthoid, as speed will become an integral part of the game-play.
 
-<p align="center" class="page-num">3</p>
 <div class="page-break" style="page-break-after: always;"></div>
 
 ## THE FUN STARTS HERE
@@ -116,9 +113,6 @@ The tree, or at least the energy, still exists. If you look to the small figures
 </tr>
 </table>
 
-<p align="center" class="page-num">4</p>
-<div class="page-break" style="page-break-after: always;"></div>
-
 (By now you will have heard a rhythmic sound, and possibly seen the box at the top right corner of the screen fill with static. This means that the **Sentinel** is scanning you and absorbing your energy. This is because the action of absorbing or creating anything will start the **Sentinel** turning. If this has happened, then you will probably have died. Don't worry about this at present, we'll get on to keeping you alive a little later — or press **`F11`** to enable **Training Mode** while you practice!).
 
 Now that you have absorbed an object, it is time to create an object. From the starting position, look around the landscape until you find a flat square that doesn't have anything on it. Then, with the cursor on the target square, press the **`T`** on the keyboard of your computer (or **`Triangle / Y`** on your controller) and a tree will appear. You will notice that your energy indicator has dropped by 1 unit (i.e. a tree). Now absorb the tree by pressing **`A`**. Having done that, press the key **`B`** on the keyboard. This time a boulder will appear. You can absorb the boulder as you would a tree and press the key **`R`**, or leave the boulder in place and press **`R`** to place a Synthoid directly on top of the boulder. You are almost there.
@@ -135,9 +129,6 @@ Now that you have absorbed an object, it is time to create an object. From the s
 </table>
 
 By now you may have been scanned, so start again (`F1`) and use the techniques that you have learnt to start moving about the landscape.
-
-<p align="center" class="page-num">5</p>
-<div class="page-break" style="page-break-after: always;"></div>
 
 From the starting view, turn to a position from where you can see a flat square, as before, and, with the cursor on the chosen square, press the key **`R`**. As before a Synthoid will appear. Now press the **`Q`** key (or **`R2 / RT`** on your controller) to **Transfer**. You will hear a transfer chime and notice that things look a bit different - the reason is that you have transferred into the second Synthoid!
 
@@ -160,7 +151,6 @@ From the starting position, find a square as before and create a boulder (`B`). 
 
 Because of this higher position you will now be able to see much more in the landscape; more trees to absorb, more squares to move to. You have now embarked on a unique gaming experience.
 
-<p align="center" class="page-num">6</p>
 <div class="page-break" style="page-break-after: always;"></div>
 
 ## MAKING IT WORK
@@ -190,7 +180,6 @@ So, to stay alive, your first aim is to avoid the **Sentinel's** gaze. There is 
 
 **iv)** To absorb the **Sentinel**, as with any other object, you MUST be able to place your cursor on the square on which she stands, so gaining height is of prime importance to completion of a landscape.
 
-<p align="center" class="page-num">7</p>
 <div class="page-break" style="page-break-after: always;"></div>
 
 **v)** If you find yourself being scanned by the **Sentinel**, DON'T PANIC! Energy will be taken from you a unit at a time, and you may find that you have just enough time to create another Synthoid and move to a position of safety. If you feel that you don't have enough time to move, then there is one last way - **HYPERSPACE**. By pressing the key **`H`** (or **`F9`**) you will be transported to another, almost random point in the landscape to try again, at an energy loss of three units (this is because of the loss of your previous Synthoid). If you have less than 3 units left then Hyperspacing means suicide.
@@ -216,7 +205,6 @@ The 'almost' random nature of the move is because the new position that you are 
 
 This raises another aspect of the game - the Meanies.
 
-<p align="center" class="page-num">8</p>
 <div class="page-break" style="page-break-after: always;"></div>
 
 Meanies are created by the **Sentinel** or **Sentries** when they have spotted a Synthoid (`EXPOSED`) but cannot see the square on which he is standing to absorb him. The **Sentinel** or **Sentry** will look for a nearby tree and will transform the tree into a Meanie. The Meanie will then swiftly rotate until he can see the Synthoid and, hopefully, the square on which he is standing. If this is the case then you will be Hyperspaced. There is nothing you can do, other than absorb the Meanie (`A`) before he looks at you, or move out of the way. If you don't have enough energy to Hyperspace, then the Meanie will destroy you.
@@ -238,7 +226,6 @@ You will know if the **Sentinel** or a **Sentry** can see you in this way when t
 
 **x)** As long as you have enough energy, you can place as many boulders as you like on top of each other, with a Synthoid on top. You can use this technique to dominate the landscape more quickly, but beware; if you are scanned whilst on top of such a stack you will almost certainly lose a lot of energy.
 
-<p align="center" class="page-num">9</p>
 <div class="page-break" style="page-break-after: always;"></div>
 
 <table class="fig-row" border="0" cellpadding="0" cellspacing="0" style="border: none; margin: 14px 0;">
@@ -256,6 +243,8 @@ You will know if the **Sentinel** or a **Sentry** can see you in this way when t
 
 These are the basic techniques to playing **Sentinel**; you'll probably discover your own as your experience of the game develops.
 
+<div class="page-break" style="page-break-after: always;"></div>
+
 ### Quick Controls Summary
 
 | Action | Keyboard | PS5 DualSense / PS4 | Xbox Controller |
@@ -268,7 +257,6 @@ These are the basic techniques to playing **Sentinel**; you'll probably discover
 | **180° U-Turn** | **`U`** | **Touchpad / Mute / R3 / L3** | **R3 / L3** |
 | **Fullscreen / Training / Hi-Res** | **`F10`** / **`F11`** / **`F12`** | Click **`F10`–`F12`** on strip | Click **`F10`–`F12`** on strip |
 
-<p align="center" class="page-num">10</p>
 <div class="page-break" style="page-break-after: always;"></div>
 
 ## ONE POINT IS LEFT - HOW TO WIN!
@@ -310,7 +298,6 @@ Supposing that landscape `#37` is very difficult (no landscape is impossible), y
   </tr>
 </table>
 
-<p align="center" class="page-num">12</p>
 <div class="page-break" style="page-break-after: always;"></div>
 
 <table class="logbook-table" width="100%" border="1" cellpadding="6" cellspacing="0" style="border-collapse: collapse; width: 100%;">
