@@ -1,11 +1,27 @@
 #!/bin/zsh
-APP_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
-cd "$APP_ROOT"
-if [[ -f "$APP_ROOT/.venv/bin/python" ]]; then
-    PYTHON_BIN="$APP_ROOT/.venv/bin/python"
-elif [[ -f "$APP_ROOT/../.venv/bin/python" ]]; then
-    PYTHON_BIN="$APP_ROOT/../.venv/bin/python"
+BUNDLE_PARENT="$(cd "$(dirname "$0")/../../.." && pwd)"
+if [[ -f "$BUNDLE_PARENT/main.py" ]]; then
+    PYTHON_DIR="$BUNDLE_PARENT"
+    PROJECT_ROOT="$(cd "$BUNDLE_PARENT/.." && pwd)"
+elif [[ -f "$BUNDLE_PARENT/PYTHON/main.py" ]]; then
+    PYTHON_DIR="$BUNDLE_PARENT/PYTHON"
+    PROJECT_ROOT="$BUNDLE_PARENT"
 else
-    PYTHON_BIN="python3"
+    PYTHON_DIR="$BUNDLE_PARENT"
+    PROJECT_ROOT="$BUNDLE_PARENT"
 fi
-exec "$PYTHON_BIN" "$APP_ROOT/main.py"
+
+cd "$PROJECT_ROOT"
+
+if [[ -f "$PROJECT_ROOT/.venv/bin/python" ]]; then
+    PYTHON_BIN="$PROJECT_ROOT/.venv/bin/python"
+elif [[ -f "$PYTHON_DIR/.venv/bin/python" ]]; then
+    PYTHON_BIN="$PYTHON_DIR/.venv/bin/python"
+else
+    python3 -m venv "$PROJECT_ROOT/.venv"
+    "$PROJECT_ROOT/.venv/bin/python" -m pip install --upgrade pip
+    "$PROJECT_ROOT/.venv/bin/python" -m pip install pygame-ce
+    PYTHON_BIN="$PROJECT_ROOT/.venv/bin/python"
+fi
+
+exec "$PYTHON_BIN" "$PYTHON_DIR/main.py"

@@ -16,6 +16,13 @@ from pathlib import Path
 # Ensure package root is on sys.path when launched from any working directory
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+if sys.platform == "win32":
+    try:
+        import ctypes
+        ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:
+        pass
+
 from sentinel.game import SentinelGame
 
 

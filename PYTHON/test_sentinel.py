@@ -303,20 +303,30 @@ class TestSentinel6502Conversion(unittest.TestCase):
         """
         game = SentinelGame(headless=True)
 
-        # 1. Verify F10 is cleared and F11 is TRAINING mode on the function key strip
+        # 1. Verify F10 is FULLSCREEN and F11 is TRAINING mode on the function key strip
         btn_f10 = game.key_strip.buttons[9]
         btn_f11 = game.key_strip.buttons[10]
         self.assertEqual(btn_f10.f_label, "F10")
-        self.assertEqual(btn_f10.title, "")
-        self.assertEqual(btn_f10.status_key, "")
+        self.assertEqual(btn_f10.title, "FULLSCREEN")
+        self.assertEqual(btn_f10.status_key, "fullscreen")
         self.assertEqual(btn_f11.f_label, "F11")
         self.assertEqual(btn_f11.title, "TRAINING")
         self.assertEqual(btn_f11.status_key, "training")
 
-        # Verify BBC mode stays in CLASSIC colours with scanlines enabled
+        # Verify F10 toggles Fullscreen state and BBC mode stays in CLASSIC colours with scanlines enabled
+        self.assertFalse(game.fullscreen)
         game.trigger_function_key(10)
+        self.assertTrue(game.fullscreen)
+        game.trigger_function_key(10)
+        self.assertFalse(game.fullscreen)
         self.assertTrue(game.renderer.scanlines_enabled)
         self.assertEqual(game.renderer.phosphor_mode, "CLASSIC")
+
+        # Verify aspect-ratio-locked resize calculation and window-to-logical mouse coordinate mapping
+        locked_w, locked_h = SentinelGame.compute_aspect_locked_size(768, 600, (1024, 1056))
+        self.assertAlmostEqual(locked_w / float(locked_h), 1024.0 / 1056.0, places=2)
+        game._display_rect.update(100, 50, 512, 528)
+        self.assertEqual(game.window_to_logical_pos((356, 314)), (512, 528))
 
         # Verify F11 toggles Training Mode (+5 Robot lives = 25 energy, 10% drain, no high scores)
         self.assertFalse(game.training_mode)
@@ -372,7 +382,7 @@ class TestSentinel6502Conversion(unittest.TestCase):
         ctrl.adjust_sensitivity(+2)
         self.assertEqual(ctrl.sensitivity_percent, 125)
 
-        # 4. Verify runtime icon surface and Finder .app bundle AppIcon.icns
+        # 4. Verify runtime icon surface, macOS AppIcon.icns, and Windows AppIcon.ico
         icon_surf = create_app_icon_surface(128)
         self.assertEqual(icon_surf.get_size(), (128, 128))
         icns_path = (
@@ -384,6 +394,9 @@ class TestSentinel6502Conversion(unittest.TestCase):
         )
         self.assertTrue(icns_path.exists())
         self.assertEqual(icns_path.read_bytes()[:4], b"icns")
+        ico_path = Path(__file__).resolve().parent / "sentinel" / "AppIcon.ico"
+        self.assertTrue(ico_path.exists())
+        self.assertEqual(ico_path.read_bytes()[:4], b"\x00\x00\x01\x00")
 
     def test_08_crosshair_sights_exact_perspective_projection_alignment(self) -> None:
         """

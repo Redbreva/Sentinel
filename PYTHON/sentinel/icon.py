@@ -319,3 +319,42 @@ def write_macos_icns(icns_path: Path) -> Path:
     icns_path.write_bytes(header + chunks)
     return icns_path
 
+
+def write_windows_ico(ico_path: Optional[Path] = None) -> Path:
+    """
+    Build a standard multi-resolution Windows `.ico` icon container (`16`, `32`,
+    `48`, `64`, `128`, and `256` px PNG frames) directly in pure Python.
+    """
+    import io
+    import struct
+
+    if ico_path is None:
+        ico_path = Path(__file__).resolve().parent / "AppIcon.ico"
+
+    sizes = [16, 32, 48, 64, 128, 256]
+    png_blobs: List[bytes] = []
+    for sz in sizes:
+        surf = create_app_icon_surface(sz)
+        buf = io.BytesIO()
+        pygame.image.save(surf, buf, "icon.png")
+        png_blobs.append(buf.getvalue())
+
+    # ICONDIR header: Reserved=0 (2B), Type=1 (2B), Count=len(sizes) (2B)
+    header = struct.pack("<HHH", 0, 1, len(sizes))
+    offset = 6 + 16 * len(sizes)
+    dir_entries = bytearray()
+    payload = bytearray()
+
+    for sz, blob in zip(sizes, png_blobs):
+        w_byte = 0 if sz >= 256 else sz
+        h_byte = 0 if sz >= 256 else sz
+        # ICONDIRENTRY: bWidth, bHeight, bColorCount=0, bReserved=0, wPlanes=1, wBitCount=32, dwBytesInRes, dwImageOffset
+        dir_entries += struct.pack("<BBBBHHII", w_byte, h_byte, 0, 0, 1, 32, len(blob), offset)
+        payload += blob
+        offset += len(blob)
+
+    ico_path.parent.mkdir(parents=True, exist_ok=True)
+    ico_path.write_bytes(header + dir_entries + payload)
+    return ico_path
+
+

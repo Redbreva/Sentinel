@@ -11,9 +11,12 @@ Manages:
 """
 
 from __future__ import annotations
+import ctypes
 import json
 from pathlib import Path
-from typing import Any, Dict, Optional
+import sys
+import time
+from typing import Any, Dict, Optional, Tuple
 import pygame
 
 from .controller import SentinelController
@@ -31,6 +34,33 @@ from .renderer import VIEWPORT_H, WINDOW_H, WINDOW_W, SentinelRenderer
 from .sound import SentinelSound
 
 
+class _SDL_WindowEvent(ctypes.Structure):
+    _fields_ = [
+        ("type", ctypes.c_uint32),
+        ("timestamp", ctypes.c_uint32),
+        ("windowID", ctypes.c_uint32),
+        ("event", ctypes.c_uint8),
+        ("padding1", ctypes.c_uint8),
+        ("padding2", ctypes.c_uint8),
+        ("padding3", ctypes.c_uint8),
+        ("data1", ctypes.c_int32),
+        ("data2", ctypes.c_int32),
+    ]
+
+
+class _CGSize(ctypes.Structure):
+    _fields_ = [("width", ctypes.c_double), ("height", ctypes.c_double)]
+
+
+class _WinRECT(ctypes.Structure):
+    _fields_ = [
+        ("left", ctypes.c_long),
+        ("top", ctypes.c_long),
+        ("right", ctypes.c_long),
+        ("bottom", ctypes.c_long),
+    ]
+
+
 class GameState:
     TITLE = "TITLE"
     SECRET_CODE = "SECRET_CODE"
@@ -43,28 +73,48 @@ class GameState:
 class SentinelGame:
     """Top-level application coordinator for The Sentinel."""
 
+    ASPECT_RATIO: float = WINDOW_W / float(WINDOW_H)
+    MIN_WINDOW_W: int = 512
+    MIN_WINDOW_H: int = 528
+
     def __init__(self, headless: bool = False) -> None:
         self.headless = headless
         if headless:
             import os
             os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
             os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+        elif sys.platform == "win32":
+            try:
+                ctypes.windll.user32.SetProcessDPIAware()
+            except Exception:
+                pass
+
         if not pygame.get_init():
             pygame.init()
 
-        # Set macOS Dock / Taskbar icon before and after window creation
+        # Set macOS Dock / Windows Taskbar icon before and after window creation
         try:
-            icon_surf = create_app_icon_surface(256)
-            pygame.display.set_icon(icon_surf)
+            self._icon_surf: Optional[pygame.Surface] = create_app_icon_surface(256)
+            pygame.display.set_icon(self._icon_surf)
         except Exception:
-            icon_surf = None
+            self._icon_surf = None
 
-        flags = pygame.SHOWN if not headless else 0
+        self.fullscreen: bool = False
+        self._windowed_size: Tuple[int, int] = (WINDOW_W, WINDOW_H)
+        self._display_rect: pygame.Rect = pygame.Rect(0, 0, WINDOW_W, WINDOW_H)
+        self._in_live_resize: bool = False
+        self._last_live_render_time: float = 0.0
+        self._sdl_watch_cb: Any = None
+        self._win32_wndproc_cb: Any = None
+        self._win32_prev_wndproc: Optional[int] = None
+
+        flags = (pygame.SHOWN | pygame.RESIZABLE) if not headless else 0
         self.screen = pygame.display.set_mode((WINDOW_W, WINDOW_H), flags)
+        self.canvas = pygame.Surface((WINDOW_W, WINDOW_H), depth=32)
         pygame.display.set_caption("Acornsoft THE SENTINEL (1986 BBC Micro Model B)")
-        if icon_surf is not None:
+        if self._icon_surf is not None:
             try:
-                pygame.display.set_icon(icon_surf)
+                pygame.display.set_icon(self._icon_surf)
             except Exception:
                 pass
 
@@ -106,6 +156,247 @@ class SentinelGame:
         # Turntable animation angles
         self.turntable_yaw: float = 0.0
         self.lab_obj_type: ObjectType = ObjectType.SENTINEL
+
+        if not headless:
+            self._apply_native_aspect_ratio_lock()
+            self._install_live_resize_event_watch()
+
+    # ------------------------------------------------------------------------
+    # Window Aspect-Ratio Locking, Live Drag Resize & Full Screen (`F10`)
+    # ------------------------------------------------------------------------
+
+    @classmethod
+    def compute_aspect_locked_size(
+        cls,
+        width: int,
+        height: int,
+        prev_size: Optional[Tuple[int, int]] = None,
+    ) -> Tuple[int, int]:
+        """
+        Compute `(locked_w, locked_h)` that preserves the exact `WINDOW_W : WINDOW_H`
+        aspect ratio (`1024 : 1056`) and respects `(MIN_WINDOW_W, MIN_WINDOW_H)`.
+        """
+        w = max(cls.MIN_WINDOW_W, int(width))
+        h = max(cls.MIN_WINDOW_H, int(height))
+        if prev_size is not None:
+            dw = abs(w - prev_size[0])
+            dh = abs(h - prev_size[1])
+            if dw >= dh:
+                h = max(cls.MIN_WINDOW_H, int(round(w / cls.ASPECT_RATIO)))
+                w = max(cls.MIN_WINDOW_W, int(round(h * cls.ASPECT_RATIO)))
+            else:
+                w = max(cls.MIN_WINDOW_W, int(round(h * cls.ASPECT_RATIO)))
+                h = max(cls.MIN_WINDOW_H, int(round(w / cls.ASPECT_RATIO)))
+        else:
+            h = max(cls.MIN_WINDOW_H, int(round(w / cls.ASPECT_RATIO)))
+            w = max(cls.MIN_WINDOW_W, int(round(h * cls.ASPECT_RATIO)))
+        return (w, h)
+
+    def _apply_native_aspect_ratio_lock(self) -> None:
+        """
+        Lock the OS window frame to the exact `WINDOW_W : WINDOW_H` aspect ratio
+        during live border/corner dragging on both macOS (Cocoa `NSWindow`) and
+        Windows (Win32 `WM_SIZING` + SDL2 minimum size).
+        """
+        if self.headless or self.fullscreen:
+            return
+
+        # 1. Set cross-platform minimum window size via pygame._sdl2.video.Window
+        try:
+            from pygame._sdl2 import video as sdl_video
+            sdl_win = sdl_video.Window.from_display_module()
+            sdl_win.minimum_size = (self.MIN_WINDOW_W, self.MIN_WINDOW_H)
+        except Exception:
+            pass
+
+        # 2. On macOS, set `[nsWindow setContentAspectRatio:CGSize(1024, 1056)]`
+        #    so macOS WindowServer constrains the window frame in real time while dragging
+        if sys.platform == "darwin":
+            try:
+                objc = ctypes.cdll.LoadLibrary("/usr/lib/libobjc.A.dylib")
+                objc.objc_getClass.restype = ctypes.c_void_p
+                objc.objc_getClass.argtypes = [ctypes.c_char_p]
+                objc.sel_registerName.restype = ctypes.c_void_p
+                objc.sel_registerName.argtypes = [ctypes.c_char_p]
+
+                msg_id = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)(
+                    ("objc_msgSend", objc)
+                )
+                msg_uint = ctypes.CFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p, ctypes.c_void_p)(
+                    ("objc_msgSend", objc)
+                )
+                msg_idx = ctypes.CFUNCTYPE(
+                    ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ulong
+                )(("objc_msgSend", objc))
+                msg_size = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, _CGSize)(
+                    ("objc_msgSend", objc)
+                )
+
+                ns_app = msg_id(
+                    objc.objc_getClass(b"NSApplication"),
+                    objc.sel_registerName(b"sharedApplication"),
+                )
+                if ns_app:
+                    windows = msg_id(ns_app, objc.sel_registerName(b"windows"))
+                    if windows:
+                        count = msg_uint(windows, objc.sel_registerName(b"count"))
+                        sel_aspect = objc.sel_registerName(b"setContentAspectRatio:")
+                        sel_min = objc.sel_registerName(b"setContentMinSize:")
+                        aspect_sz = _CGSize(float(WINDOW_W), float(WINDOW_H))
+                        min_sz = _CGSize(float(self.MIN_WINDOW_W), float(self.MIN_WINDOW_H))
+                        for idx in range(count):
+                            ns_win = msg_idx(windows, objc.sel_registerName(b"objectAtIndex:"), idx)
+                            if ns_win:
+                                msg_size(ns_win, sel_min, min_sz)
+                                msg_size(ns_win, sel_aspect, aspect_sz)
+            except Exception:
+                pass
+
+        # 3. On Windows, subclass `WM_SIZING` (0x0214) so the drag rectangle stays locked to aspect ratio
+        elif sys.platform == "win32" and self._win32_wndproc_cb is None:
+            try:
+                wm_info = pygame.display.get_wm_info()
+                hwnd = wm_info.get("window")
+                if hwnd:
+                    user32 = ctypes.windll.user32
+                    GWL_WNDPROC = -4
+                    WM_SIZING = 0x0214
+                    WNDPROC_TYPE = ctypes.WINFUNCTYPE(
+                        ctypes.c_ssize_t,
+                        ctypes.c_void_p,
+                        ctypes.c_uint,
+                        ctypes.c_size_t,
+                        ctypes.c_ssize_t,
+                    )
+                    set_wndproc = getattr(user32, "SetWindowLongPtrW", user32.SetWindowLongW)
+                    call_wndproc = user32.CallWindowProcW
+                    call_wndproc.restype = ctypes.c_ssize_t
+                    call_wndproc.argtypes = [
+                        ctypes.c_void_p,
+                        ctypes.c_void_p,
+                        ctypes.c_uint,
+                        ctypes.c_size_t,
+                        ctypes.c_ssize_t,
+                    ]
+
+                    def _wndproc(h_wnd: int, msg: int, wparam: int, lparam: int) -> int:
+                        if msg == WM_SIZING and not self.fullscreen and lparam:
+                            rect = _WinRECT.from_address(lparam)
+                            rw = max(self.MIN_WINDOW_W, rect.right - rect.left)
+                            rh = max(self.MIN_WINDOW_H, rect.bottom - rect.top)
+                            # wparam: 1=Left, 2=Right, 3=Top, 6=Bottom, others=Corners
+                            if wparam in (3, 6):
+                                rw = int(round(rh * self.ASPECT_RATIO))
+                            else:
+                                rh = int(round(rw / self.ASPECT_RATIO))
+                            if wparam in (1, 4, 7):
+                                rect.left = rect.right - rw
+                            else:
+                                rect.right = rect.left + rw
+                            if wparam in (3, 4, 5):
+                                rect.top = rect.bottom - rh
+                            else:
+                                rect.bottom = rect.top + rh
+                        return int(call_wndproc(self._win32_prev_wndproc, h_wnd, msg, wparam, lparam))
+
+                    self._win32_wndproc_cb = WNDPROC_TYPE(_wndproc)
+                    self._win32_prev_wndproc = set_wndproc(hwnd, GWL_WNDPROC, self._win32_wndproc_cb)
+            except Exception:
+                pass
+
+    def _install_live_resize_event_watch(self) -> None:
+        """
+        Register an `SDL_AddEventWatch` callback so that while the user is actively
+        dragging the window border (inside the OS modal resize loop), the window
+        aspect ratio and 3D scene redraw continuously in real time rather than
+        waiting for mouse button release.
+        """
+        if self.headless or self._sdl_watch_cb is not None:
+            return
+        try:
+            pygame_dir = Path(pygame.__file__).resolve().parent
+            sdl_path: Optional[Path] = None
+            for pattern in (".dylibs/libSDL2*.dylib", "SDL2.dll", "libSDL2*.so*"):
+                matches = list(pygame_dir.glob(pattern))
+                if matches:
+                    sdl_path = matches[0]
+                    break
+            if sdl_path is None:
+                return
+
+            sdl2 = ctypes.CDLL(str(sdl_path))
+            WATCH_FUNC = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.POINTER(_SDL_WindowEvent))
+
+            def _watch_cb(_userdata: ctypes.c_void_p, ev_ptr: Any) -> int:
+                if self._in_live_resize or not self.running:
+                    return 1
+                try:
+                    ev = ev_ptr.contents
+                    # 0x200 == SDL_WINDOWEVENT; events 3=EXPOSED, 5=RESIZED, 6=SIZE_CHANGED
+                    if ev.type == 0x200 and ev.event in (3, 5, 6):
+                        now = time.monotonic()
+                        if ev.event in (5, 6) and ev.data1 > 0 and ev.data2 > 0:
+                            if not self.fullscreen:
+                                locked = self.compute_aspect_locked_size(
+                                    int(ev.data1), int(ev.data2), self._windowed_size
+                                )
+                                self._windowed_size = locked
+                                if sys.platform != "darwin" and (int(ev.data1), int(ev.data2)) != locked:
+                                    try:
+                                        from pygame._sdl2 import video as sdl_video
+                                        sdl_video.Window.from_display_module().size = locked
+                                    except Exception:
+                                        pass
+                        if now - self._last_live_render_time >= (1.0 / 60.0):
+                            self._in_live_resize = True
+                            self._last_live_render_time = now
+                            surf = pygame.display.get_surface()
+                            if surf is not None:
+                                self.screen = surf
+                            self.render_frame()
+                except Exception:
+                    pass
+                finally:
+                    self._in_live_resize = False
+                return 1
+
+            self._sdl_watch_cb = WATCH_FUNC(_watch_cb)
+            sdl2.SDL_AddEventWatch.argtypes = [WATCH_FUNC, ctypes.c_void_p]
+            sdl2.SDL_AddEventWatch.restype = None
+            sdl2.SDL_AddEventWatch(self._sdl_watch_cb, None)
+        except Exception:
+            pass
+
+    def toggle_fullscreen(self) -> bool:
+        """Toggle between Full Screen mode and aspect-locked Resizable Windowed mode (`F10`)."""
+        self.fullscreen = not self.fullscreen
+        if not self.headless:
+            try:
+                if self.fullscreen:
+                    curr = self.screen.get_size()
+                    if curr[0] >= self.MIN_WINDOW_W and curr[1] >= self.MIN_WINDOW_H:
+                        self._windowed_size = self.compute_aspect_locked_size(curr[0], curr[1])
+                    self.screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+                else:
+                    self.screen = pygame.display.set_mode(
+                        self._windowed_size, pygame.SHOWN | pygame.RESIZABLE
+                    )
+                    self._apply_native_aspect_ratio_lock()
+            except Exception:
+                self.fullscreen = False
+        label = "FULL SCREEN ON (F10 TO EXIT)" if self.fullscreen else "WINDOWED MODE"
+        self.sim.set_status(f"DISPLAY: {label}", 2.2)
+        self.sound.play("sights")
+        return self.fullscreen
+
+    def window_to_logical_pos(self, pos: Tuple[int, int]) -> Tuple[int, int]:
+        """Map a window/fullscreen mouse coordinate `(mx, my)` into `(1024, 1056)` canvas space."""
+        rect = self._display_rect
+        if rect.width <= 0 or rect.height <= 0:
+            return pos
+        lx = int((pos[0] - rect.x) * WINDOW_W / float(rect.width))
+        ly = int((pos[1] - rect.y) * WINDOW_H / float(rect.height))
+        return (lx, ly)
 
     # ------------------------------------------------------------------------
     # Persistent Save Records (`SAVES/sentinel_records.json`)
@@ -165,7 +456,7 @@ class SentinelGame:
     # ------------------------------------------------------------------------
 
     def trigger_function_key(self, f_num: int) -> None:
-        """Execute BBC red function key `F1`..`F12` (`F10` cleared, `F11` Training Mode)."""
+        """Execute BBC red function key `F1`..`F12` (`F10` Fullscreen, `F11` Training Mode)."""
         if f_num == 1:
             # Start / Reset Landscape 0000
             self.start_landscape(0)
@@ -197,8 +488,7 @@ class SentinelGame:
             if self.state == GameState.PLAYING:
                 self.sim.action_hyperspace()
         elif f_num == 10:
-            # F10 is cleared on the function key strip
-            pass
+            self.toggle_fullscreen()
         elif f_num == 11:
             self.toggle_training_mode()
         elif f_num == 12:
@@ -233,6 +523,17 @@ class SentinelGame:
             self.running = False
             return
 
+        if event.type in (pygame.VIDEORESIZE, getattr(pygame, "WINDOWSIZECHANGED", -1)):
+            if not self.headless and not self.fullscreen:
+                w = getattr(event, "w", getattr(event, "x", WINDOW_W))
+                h = getattr(event, "h", getattr(event, "y", WINDOW_H))
+                locked = self.compute_aspect_locked_size(w, h, self._windowed_size)
+                self._windowed_size = locked
+                surf = pygame.display.get_surface()
+                if surf is not None:
+                    self.screen = surf
+            return
+
         if event.type in (pygame.JOYDEVICEADDED, pygame.JOYDEVICEREMOVED):
             self.controller.refresh_joysticks()
             return
@@ -242,7 +543,8 @@ class SentinelGame:
             return
 
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-            f_hit = self.key_strip.hit_test(event.pos)
+            logical_pos = self.window_to_logical_pos(event.pos)
+            f_hit = self.key_strip.hit_test(logical_pos)
             if f_hit is not None:
                 self.trigger_function_key(f_hit)
                 return
@@ -485,7 +787,7 @@ class SentinelGame:
         if self.state == GameState.TITLE:
             code = get_landscape_secret_code(self.selected_landscape)
             self.renderer.render_title_screen(
-                self.screen,
+                self.canvas,
                 self.selected_landscape,
                 code,
                 self.turntable_yaw,
@@ -497,7 +799,7 @@ class SentinelGame:
             num = int(self.landscape_input) if self.landscape_input.isdigit() else 0
             hint = get_landscape_secret_code(num)
             self.renderer.render_secret_code_screen(
-                self.screen,
+                self.canvas,
                 self.landscape_input,
                 self.code_input,
                 self.editing_field,
@@ -505,13 +807,13 @@ class SentinelGame:
                 hint,
             )
         elif self.state == GameState.PREVIEW:
-            self.renderer.render_preview_screen(self.screen, self.sim)
+            self.renderer.render_preview_screen(self.canvas, self.sim)
         elif self.state == GameState.PLAYING:
-            self.renderer.render_gameplay(self.screen, self.sim, paused=self.paused)
+            self.renderer.render_gameplay(self.canvas, self.sim, paused=self.paused)
         elif self.state == GameState.OUTCOME:
-            self.renderer.render_victory_or_gameover(self.screen, self.sim)
+            self.renderer.render_victory_or_gameover(self.canvas, self.sim)
         elif self.state == GameState.LAB:
-            self.renderer.render_lab_screen(self.screen, self.sim, self.lab_obj_type, self.turntable_yaw)
+            self.renderer.render_lab_screen(self.canvas, self.sim, self.lab_obj_type, self.turntable_yaw)
 
         status_map = {
             "f1": "RESET",
@@ -523,12 +825,38 @@ class SentinelGame:
             "absorb": f"E:{self.sim.player_energy:02d}",
             "transfer": f"A:{int(self.sim.player_standing_altitude)}",
             "hyperspace": "-3 E",
+            "fullscreen": "ON" if self.fullscreen else "WINDOW",
             "training": "ON" if self.training_mode else "OFF",
             "renderer": "HI-RES" if self.renderer.hires_mode else "BBC 86",
         }
-        mouse_pos: Optional[tuple] = pygame.mouse.get_pos() if not self.headless else None
-        self.key_strip.draw(self.screen, self.font, status_map, mouse_pos=mouse_pos)
+        raw_mouse = pygame.mouse.get_pos() if not self.headless else None
+        mouse_pos = self.window_to_logical_pos(raw_mouse) if raw_mouse is not None else None
+        self.key_strip.draw(self.canvas, self.font, status_map, mouse_pos=mouse_pos)
+        self._present_canvas()
         pygame.display.flip()
+
+    def _present_canvas(self) -> None:
+        """Scale `self.canvas` (`1024x1056`) cleanly into `self.screen` preserving aspect ratio."""
+        surf = pygame.display.get_surface()
+        if surf is not None:
+            self.screen = surf
+        sw, sh = self.screen.get_size()
+        if sw == WINDOW_W and sh == WINDOW_H:
+            self._display_rect = pygame.Rect(0, 0, WINDOW_W, WINDOW_H)
+            self.screen.blit(self.canvas, (0, 0))
+            return
+
+        scale = min(sw / float(WINDOW_W), sh / float(WINDOW_H))
+        target_w = max(1, int(round(WINDOW_W * scale)))
+        target_h = max(1, int(round(WINDOW_H * scale)))
+        ox = (sw - target_w) // 2
+        oy = (sh - target_h) // 2
+        self._display_rect = pygame.Rect(ox, oy, target_w, target_h)
+
+        if ox > 0 or oy > 0:
+            self.screen.fill((0, 0, 0))
+        scaled = pygame.transform.smoothscale(self.canvas, (target_w, target_h))
+        self.screen.blit(scaled, (ox, oy))
 
     def run(self) -> None:
         """Main loop."""

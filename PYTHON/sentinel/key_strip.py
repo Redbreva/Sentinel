@@ -40,7 +40,7 @@ class BBCKeyStrip:
         (7,  "F7",  "ABSORB (A)",  "absorb"),
         (8,  "F8",  "TRANSFER(Q)", "transfer"),
         (9,  "F9",  "HYPERSP (H)", "hyperspace"),
-        (10, "F10", "",            ""),
+        (10, "F10", "FULLSCREEN",  "fullscreen"),
         (11, "F11", "TRAINING",    "training"),
         (12, "F12", "RENDERER",    "renderer"),
     ]

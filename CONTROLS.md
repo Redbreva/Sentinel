@@ -43,7 +43,7 @@ Click any red function key at the bottom of the window or press `F1`–`F12`:
 | **`F7`** | `ABSORB (A)` | Absorb the object currently targeted by the sights (`A`) |
 | **`F8`** | `TRANSFER (Q)` | Transfer consciousness into the targeted Robot or vacant Pedestal (`Q`) |
 | **`F9`** | `HYPERSP (H)` | Trigger an immediate Hyperspace jump (`H`, costs 3 energy) |
-| **`F10`** | *(Cleared)* | Unassigned (BBC 86 mode stays in Classic colours with CRT scanlines enabled) |
+| **`F10`** | `FULLSCREEN` | Toggle between **Full Screen** (`ON`) and aspect-ratio-locked **Resizable Windowed** mode (`WINDOW`) |
 | **`F11`** | `TRAINING` | Toggle **Training Mode** (`ON` / `OFF`): grants +5 extra Robot lives (`25` Energy), reduces enemy gaze drain to **10%** of standard speed, displays a persistent `TRAINING MODE` status banner, and disables high score recording |
 | **`F12`** | `RENDERER` | Toggle between **Authentic 1986 BBC Mode 5** (with classic SN76489 sound) and **Native 1024×992 Hi-Res Mode** (with warm modern ambient synth audio) |
 

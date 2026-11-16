@@ -160,12 +160,12 @@ class BBCFont:
         return total_w
 
     def get_tt_font(self, size: int) -> pygame.font.Font:
-        """Return a cached Menlo Bold TrueType font for Native Hi-Res Vector/Polygon mode."""
+        """Return a cached Menlo/Consolas Bold TrueType font for Native Hi-Res Vector/Polygon mode."""
         if not pygame.font.get_init():
             pygame.font.init()
         f = self._tt_fonts.get(size)
         if f is None:
-            f = pygame.font.SysFont(["Menlo", "Monaco", "Courier New", "monospace"], size, bold=True)
+            f = pygame.font.SysFont(["Menlo", "Monaco", "Consolas", "Courier New", "monospace"], size, bold=True)
             self._tt_fonts[size] = f
         return f
 
