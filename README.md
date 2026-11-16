@@ -1,24 +1,24 @@
-# Acornsoft THE SENTINEL (1986 BBC Model B Edition) — Native macOS Python Port
+# Acornsoft THE SENTINEL (1986 BBC Model B Edition) — Python & Rust port
 
-A standalone, native macOS implementation of **Geoff Crammond's groundbreaking 1986 3D strategy title *The Sentinel*** for the BBC Micro Model B, built directly from **Mark Moxon's fully documented 6502 source code breakdown and disassembly** ([thesentinel.bbcelite.com](https://thesentinel.bbcelite.com/)) and [`CRAMMOND_6502_TO_PYTHON_CONVERSION_GUIDE.md`](CRAMMOND_6502_TO_PYTHON_CONVERSION_GUIDE.md).
+A standalone implementation of **Geoff Crammond's groundbreaking 1986 3D strategy title *The Sentinel*** for the BBC Micro Model B, built directly from **Mark Moxon's fully documented 6502 source code breakdown and disassembly** ([thesentinel.bbcelite.com](https://thesentinel.bbcelite.com/)) There are two version, Python & Rust. These are (or should be) functionally identical to each other.
+The original 6502 code was ported to be as accurate to the original as possible, and this is the default, however it was then 'enhanced' with modern audio, and hi-Res Graphics (User selectable choice between the two modes), also added controller support (PS5 Dual Shock & XBOX controllers supported). An optional 'Training' mode to allow new users to get familiar - more lives, higher energy starting values, and slower energy drain when being attacked. The window is resizable, and can be switched to full screen.
+The user guide was re-generated with updated control information and hi-res graphics.
+The PC version is untested, as I have not got a machine to test it on...
 
 ---
 
 ## Key Features
 
 - **Dual Graphics & Sound Modes (`F12` Toggle)**:
-  - **Authentic 1986 BBC Model B Mode 5 Display (256×248 Scaled 4× to 1024×992)**:
-    - **8 Dynamic 4-Colour Palettes**: Automatically selected per landscape by `(enemy_count - 1) & 7`, matching the BBC Micro hardware palette tables in Classic colours with CRT scanlines.
-    - **Filled-Polygon Painter's Algorithm**: Real-time back-to-front 3D perspective projection of the 31×31 checkerboard/sloped terrain grid and 3D polar-coordinate objects, complete with stippled dither materialization/absorption effects.
-    - **Top HUD Energy Icons & Exposure Scanner Box**: Displays your energy pool using authentic miniature icons (**Golden Robot** = 15, **Robot** = 3, **Boulder** = 2, **Tree** = 1) alongside the top-right **Exposure Static Scanner Box** (clear when hidden, half-density static when your head is spotted, intense full-density static when an enemy locks onto your tile).
-    - **1986 BBC Micro SN76489 Sound Chip**: Authentic 4-channel square-wave & LFSR noise synthesis in BBC 86 mode.
-  - **Native Hi-Res Vector/Polygon Mode (1024×992) + Modern Ambient Synth Audio**:
-    - Crisp high-resolution filled polygons with wireframe edge definition, altitude-graded plateau shading, and Menlo Bold HUD telemetry.
-    - **Modern Non-Irritating Sound System**: Automatically engages warm, polyphonic sine/triangle synth chords, soft sub-bass heartbeats, and gentle pentatonic chimes when in `HI-RES` mode (`F12`).
+  - Authentic 1986 BBC Model B Mode 5 Display: 256×248 Scaled 4× to 1024×992
+  - 1986 BBC Micro SN76489 Sound Chip: Authentic 4-channel square-wave & LFSR noise synthesis in BBC 86 mode.
+  - Native Hi-Res Vector/Polygon Mode: 1024×992
+  - Modern Sound System**: Warm, polyphonic sine/triangle synth chords, soft sub-bass heartbeats, and gentle pentatonic chimes when in H-Res mode
+- **Exposure Static Scanner Box** (clear when hidden, half-density static when your head is spotted, intense full-density static when an enemy locks onto your tile).
 - **DualShock / DualSense & Xbox Controller Support + Adjustable Aiming Sensitivity**:
-  - Full USB/Bluetooth gamepad support (`pygame._sdl2.controller`) where movement speed is **smoothly proportional to stick travel** (plus `L2`/`LT` fine-aim damper and `R2`/`RT` fast-pan boost).
+  - Full USB/Bluetooth gamepad support where movement speed is **smoothly proportional to stick travel**
+  - `L2`/`LT` fine-aim damper and `R2`/`RT` fast-pan boost).
   - Adjustable **Aiming Sensitivity** (`25% FINE` to `200% FAST` via `-`/`=` or `[`/`]`), automatic keyboard tap ramp-in, and `SHIFT` fine-aim precision clutch.
-  - Custom macOS **Finder & Dock App Icon** (`AppIcon.icns` + runtime window icon) depicting The Sentinel atop its Pedestal.
 - **Authentic 40-Bit LFSR & 11-Step Procedural Landscape Generator (`GenerateLandscape`)**:
   - Generates all **10,000 deterministic landscapes (`0000` to `9999`)** from their 16-bit BCD seed:
     1. Seeds `seedNumberLFSR[0..4]` in BCD with bit 16 set.
@@ -30,40 +30,39 @@ A standalone, native macOS implementation of **Geoff Crammond's groundbreaking 1
     7. Runs two corner despiking passes (`SmoothTileCorners`) and enforces unit-slope tile geometry (`GetTileShape` `0..15`).
     8. Spawns **The Pedestal** (`6`) and **The Sentinel** (`5`) on the highest peak, up to 7 **Sentries** (`4`) on commanding ridges (for landscapes `>= 0010`), the **Player Robot** (`2`) in a valley, and **Trees** (`0`) across remaining flat tiles.
     9. Computes deterministic 8-digit BCD **Secret Codes** (with Landscape `0000` using its iconic manual code **`06045387`**).
-- **3D Ray-Casting Visibility (`FollowGazeVector` & `CheckEnemyGaze`)**:
-  - Enforces the strict elevation invariant of *The Sentinel*: to absorb (`A`) an object or create a Tree (`T`), Boulder (`B`), or Robot (`R`), your eye level must be strictly above the target's supporting surface (`player_eye_altitude > target_surface_altitude`) with an unobstructed line of sight.
-  - **Consciousness Transfer (`Q`)** works across any unobstructed sightline to a targeted Robot — allowing you to stack Boulders (`+1` altitude unit each), place a Robot atop the stack, and transfer upward to climb toward the Sentinel's peak.
-- **Enemy Gaze AI & Meanies**:
-  - The Sentinel and Sentries rotate in `±28.125°` (`±20` binary angle) increments, scanning a `±22.5°` gaze sector.
-  - **Full Tile Visibility**: If an enemy sees the surface beneath your feet, it locks on and drains 1 energy unit per cycle (sprouting a replacement Tree elsewhere on the map).
-  - **Partial Head Visibility**: If an enemy can see your Robot's head but not the tile beneath your feet, it mutates a nearby Tree into a spinning **Meanie** (`3`) to flush you into **Hyperspace** (`H`).
-- **Interactive 6502 Algorithm Experiment Lab (`F3`)**:
+- **Interactive Algorithm Experiment Lab (`F3`)**:
   - Inspect the live 31×31 elevation/flatness heatmap, 40-bit LFSR state bytes, tile data multiplier, and all 7 polar-coordinate 3D object blueprints (`0: TREE` through `6: PEDESTAL`).
 
 ---
 
-## Launching on macOS
+## Launching the Game:
 
-1. **From Finder:** Open the [`PYTHON/`](PYTHON/) folder and double-click **`Acornsoft SENTINEL.app`** or **`Launch Acornsoft SENTINEL.command`**.
-2. **From Terminal:**
+### macOS RUST
+- **Double-click** `Acornsoft SENTINEL (Rust).app` or `Launch Acornsoft SENTINEL (Rust).command`
+- Or build from source:
+  ```bash
+  cd RUST
+  cargo test --offline
+  cargo build --release --offline
+  ./target/release/bbc_sentinel
+  ```
+
+### Windows 10/11 RUST
+- **Double-click** `Launch_Sentinel_Rust.bat`.
+- Or build from source: `cargo build --release` (produces `target\release\bbc_sentinel.exe`)
+  
+---
+
+### macOS Python
+- **Double-click** `Acornsoft SENTINEL.app` or `Launch Acornsoft SENTINEL.command`.
+- **From Terminal:**
    ```bash
    cd "PYTHON"
    ../.venv/bin/python main.py
    ```
-
-### Command-Line Flags
-```bash
-../.venv/bin/python main.py --help
-  --landscape N     Start with 4-digit landscape number N (0000..9999) selected
-  --hires           Launch in Native 1024x992 Hi-Res Vector/Polygon Mode
-  --headless-smoke  Run a 10-frame headless verification pass and exit
-```
-
-### Running the Verification Test Suite
-```bash
-./.venv/bin/python PYTHON/test_sentinel.py
-```
-
+### Windows 10/11 Python
+- **Double Click** `Launch_Sentinel.bat`** or `python PYTHON\main.py`
+  
 ---
 
 ## How to Conquer a Landscape
