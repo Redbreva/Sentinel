@@ -1,1 +1,256 @@
-print("Sentinel")
+import AppKit
+import QuartzCore
+import SentinelCore
+
+/// Mac key events to the game's keys. Letters and punctuation follow the keyboard layout,
+/// Shift included (egui's logical keys: Shift and = gives +); the rest go by key code.
+enum KeyMap {
+    static let codes: [UInt16: GameKey] = [
+        122: .f1, 120: .f2, 99: .f3, 118: .f4, 96: .f5, 97: .f6, 98: .f7, 100: .f8, 101: .f9, 109: .f10, 103: .f11, 111: .f12,
+        123: .left, 124: .right, 125: .down, 126: .up,
+        36: .enter, 76: .enter, 49: .space, 53: .escape, 48: .tab, 51: .backspace,
+        82: .num0, 83: .num1, 84: .num2, 85: .num3, 86: .num4, 87: .num5, 88: .num6, 89: .num7, 91: .num8, 92: .num9,
+    ]
+
+    static func key(_ e: NSEvent) -> GameKey? {
+        if let k = codes[e.keyCode] { return k }
+        guard let ch = e.charactersIgnoringModifiers?.lowercased().first else { return nil }
+        switch ch {
+        case "-": return .minus
+        case "=": return .equals
+        case "+": return .plus
+        case "[": return .openBracket
+        case "]": return .closeBracket
+        case ",": return .comma
+        case "0" ... "9": return GameKey(rawValue: "num\(ch)")
+        default:
+            if ch.isASCII, ch.isLetter { return GameKey(rawValue: String(ch)) }
+            return nil
+        }
+    }
+}
+
+/// The game view: runs and draws one frame each time it is drawn, with the input gathered
+/// since the last frame (as egui ran the Rust version's `ui` once per repaint).
+final class GameView: NSView {
+    weak var app: AppDelegate?
+
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let app, let ctx = NSGraphicsContext.current?.cgContext else { return }
+        app.runFrame(CGPainter(ctx), bounds.size)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for t in trackingAreas { removeTrackingArea(t) }
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseMoved, .activeAlways, .inVisibleRect, .mouseEnteredAndExited],
+                                       owner: self, userInfo: nil))
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if event.modifierFlags.contains(.command) { super.keyDown(with: event); return }
+        app?.keyDown(event)
+    }
+
+    override func keyUp(with event: NSEvent) { app?.keyUp(event) }
+    override func flagsChanged(with event: NSEvent) { app?.shift = event.modifierFlags.contains(.shift) }
+
+    private func point(_ e: NSEvent) -> Pos2 {
+        let p = convert(e.locationInWindow, from: nil)
+        return Pos2(Float(p.x), Float(p.y))
+    }
+    override func mouseMoved(with event: NSEvent) { app?.hover = point(event) }
+    override func mouseDragged(with event: NSEvent) { app?.hover = point(event) }
+    override func mouseExited(with event: NSEvent) { app?.hover = nil }
+    override func mouseDown(with event: NSEvent) { app?.hover = point(event); app?.pressed = true }
+    override func mouseUp(with event: NSEvent) {
+        let p = point(event)
+        app?.hover = p
+        if app?.pressed == true { app?.click = p }
+        app?.pressed = false
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    var window: NSWindow!
+    var view: GameView!
+    let game: SentinelApp
+    let audio = Audio()
+    let pad = Gamepad()
+    private var displayLink: CADisplayLink?
+    private var lastFrame: CFTimeInterval = 0
+
+    // Input since the last frame, with egui's rules (see FrameInput).
+    private var presses: [GameKey] = []
+    private var keysDown = Set<GameKey>()
+    private var released = Set<GameKey>()
+    private var texts: [String] = []
+    var shift = false
+    var hover: Pos2?
+    var pressed = false
+    var click: Pos2?
+
+    init(hires: Bool, landscape: Int) {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        game = SentinelApp(savesDir: support.appendingPathComponent("Sentinel"), initialHires: hires,
+                           initialLandscape: landscape, soundOutput: audio)
+        super.init()
+        game.controller.source = { [weak self] in self?.pad.read() ?? GamepadState() }
+        game.controller.rumbleSink = { [weak self] lo, hi, ms in self?.pad.rumble(low: lo, high: hi, ms: ms) }
+        game.onFullscreen = { [weak self] on in
+            guard let w = self?.window else { return }
+            if w.styleMask.contains(.fullScreen) != on { w.toggleFullScreen(nil) }
+        }
+        game.onClose = { NSApp.terminate(nil) }
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        buildMenu()
+        let size = NSSize(width: CGFloat(windowW), height: CGFloat(windowH))
+        window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                          backing: .buffered, defer: false)
+        window.title = "Sentinel"
+        window.collectionBehavior = [.fullScreenPrimary]
+        window.contentMinSize = NSSize(width: 512, height: 528)
+        window.contentAspectRatio = size
+        window.backgroundColor = .black
+        window.colorSpace = .sRGB
+        window.delegate = self
+        window.acceptsMouseMovedEvents = true
+        window.center()
+
+        view = GameView(frame: NSRect(origin: .zero, size: size))
+        view.app = self
+        view.autoresizingMask = [.width, .height]
+        window.contentView = view
+        window.makeKeyAndOrderFront(nil)
+        window.makeFirstResponder(view)
+
+        let link = view.displayLink(target: self, selector: #selector(tick(_:)))
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    /// Keys held when the window loses focus are let go, as egui did.
+    func applicationDidResignActive(_ notification: Notification) {
+        keysDown.removeAll()
+        shift = false
+    }
+
+    func windowDidEnterFullScreen(_ notification: Notification) { game.fullscreenChangedByWindow(true) }
+    func windowDidExitFullScreen(_ notification: Notification) { game.fullscreenChangedByWindow(false) }
+
+    private func buildMenu() {
+        let main = NSMenu()
+        let appItem = NSMenuItem()
+        main.addItem(appItem)
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "About Sentinel", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Hide Sentinel", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Quit Sentinel", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appItem.submenu = appMenu
+
+        let viewItem = NSMenuItem()
+        main.addItem(viewItem)
+        let viewMenu = NSMenu(title: "View")
+        viewMenu.addItem(withTitle: "Show Records in Finder", action: #selector(menuRecords), keyEquivalent: "")
+        let fs = viewMenu.addItem(withTitle: "Toggle Full Screen", action: #selector(menuFullScreen), keyEquivalent: "f")
+        fs.keyEquivalentModifierMask = [.command, .control]
+        viewItem.submenu = viewMenu
+        NSApp.mainMenu = main
+    }
+
+    @objc func menuRecords() {
+        guard let dir = game.savesDir else { return }
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        NSWorkspace.shared.activateFileViewerSelecting([dir])
+    }
+
+    @objc func menuFullScreen() { window.toggleFullScreen(nil) }
+
+    // MARK: Keys
+
+    func keyDown(_ e: NSEvent) {
+        if let t = e.characters, !t.isEmpty, e.modifierFlags.intersection([.control, .option]).isEmpty,
+           t.unicodeScalars.allSatisfy({ $0.value >= 32 && $0.value != 127 && !(0xF700 ... 0xF8FF).contains($0.value) }) {
+            texts.append(t)
+        }
+        shift = e.modifierFlags.contains(.shift)
+        guard let k = KeyMap.key(e) else { return }
+        // A key repeat counts as another press, as it did in egui.
+        presses.append(k)
+        keysDown.insert(k)
+        released.remove(k)
+    }
+
+    func keyUp(_ e: NSEvent) {
+        guard let k = KeyMap.key(e) else { return }
+        if presses.contains(k) { released.insert(k) } else { keysDown.remove(k) }
+    }
+
+    // MARK: Frames
+
+    /// Asks for a frame at the rate the Rust version asked egui for (60, or 13 in 12.5 Hz mode).
+    @objc func tick(_ link: CADisplayLink) {
+        let now = link.timestamp
+        let period = 1.0 / Double(game.targetFPS)
+        if lastFrame != 0 && now - lastFrame < period * 0.9 { return }
+        view.needsDisplay = true
+    }
+
+    func runFrame(_ painter: Painter, _ size: CGSize) {
+        let now = CACurrentMediaTime()
+        let dt = lastFrame == 0 ? 1.0 / 60 : min(max(now - lastFrame, 0.001), 0.12)
+        lastFrame = now
+
+        var input = FrameInput()
+        input.presses = presses
+        input.keysDown = keysDown
+        input.shift = shift
+        input.texts = texts
+        input.hover = hover
+        input.click = click
+        // A key pressed and let go between frames still counts as pressed, then is let go.
+        for k in released { keysDown.remove(k) }
+        presses.removeAll()
+        released.removeAll()
+        texts.removeAll()
+        click = nil
+
+        game.frame(input, painter, FRect.fromMinSize(Pos2(0, 0), Float(size.width), Float(size.height)), dt)
+    }
+}
+
+// MARK: - Entry
+
+var hires = false
+var landscape = 0
+var args = CommandLine.arguments.dropFirst().makeIterator()
+while let a = args.next() {
+    switch a {
+    case "--hires": hires = true
+    case "--landscape": landscape = args.next().flatMap { Int($0) } ?? 0
+    case "--icon":
+        if let path = args.next() { Snapshot.writeIcon(to: path) }
+        exit(0)
+    case "--snapshot":
+        if let dir = args.next() { Snapshot.run(outputDirectory: dir) }
+        exit(0)
+    default: break
+    }
+}
+
+let app = NSApplication.shared
+app.setActivationPolicy(.regular)
+let delegate = AppDelegate(hires: hires, landscape: landscape)
+app.delegate = delegate
+app.run()
