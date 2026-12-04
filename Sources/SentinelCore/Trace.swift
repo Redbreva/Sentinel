@@ -150,7 +150,10 @@ public enum Trace {
     private enum Ev { case key(GameKey, Bool), text(String), move(Pos2), button(Pos2, Bool) }
 
     /// Runs a script for `frames` frames, saving records under `work`/SAVES.
-    public static func run(script: String, frames: Int, work: URL, dumpDraw: Int? = nil) -> [String] {
+    /// `painterFor` lets the app draw chosen frames with its own painter (for screenshots);
+    /// those frames' drawing is then left out of the log.
+    public static func run(script: String, frames: Int, work: URL, dumpDraw: Int? = nil,
+                           painterFor: ((Int) -> Painter?)? = nil, afterFrame: ((Int) -> Void)? = nil) -> [String] {
         var events: [Int: [[String]]] = [:]
         for raw in script.split(separator: "\n", omittingEmptySubsequences: false) {
             let line = raw.trimmingCharacters(in: .whitespaces)
@@ -237,7 +240,8 @@ public enum Trace {
             input.keysDown = keysDown
             input.hover = pointer
 
-            app.frame(input, painter, win, dt)
+            app.frame(input, painterFor?(fr) ?? painter, win, dt)
+            afterFrame?(fr)
             let draw = painter.lines
             painter.lines.removeAll()
 
