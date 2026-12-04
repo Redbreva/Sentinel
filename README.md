@@ -1,109 +1,95 @@
-# Acornsoft THE SENTINEL (1986 BBC Model B Edition) — Python & Rust port
+# Sentinel (macOS Native Edition) — v2.0
 
-A standalone implementation of **Geoff Crammond's groundbreaking 1986 3D strategy title *The Sentinel*** for the BBC Micro Model B, built directly from **Mark Moxon's fully documented 6502 source code breakdown and disassembly** ([thesentinel.bbcelite.com](https://thesentinel.bbcelite.com/)) ably assisted by Gemini Hydrogen AI.
-There are two version, Python & Rust. These are (to the best of my knowledge) functionally identical to each other.
+A Mac version of **Geoff Crammond's *The Sentinel***, the 1986 Firebird game for the BBC Micro Model B, built in Swift with **AppKit**, **AVFoundation**, **GameController** and **CoreHaptics**. It uses no third-party code and downloads nothing.
 
-The original 6502 code was ported to be as accurate to the original as possible, and this is the default mode.
-Once running, it was then 'enhanced' with modern audio, and Hi-Res Graphics (User selectable choice between the two modes).
-- Added controller support (PS5 Dual Shock & XBOX controllers supported). 
-- An optional 'Training' mode to allow new users to get familiar - more lives, higher energy starting values, and slower energy drain when being attacked. 
-- The game window is resizable, and can be switched to full screen.
-- The user guide was re-generated with updated control information and hi-res graphics.
+You stand on a chequered landscape with a little energy and no weapons. High above you the Sentinel turns slowly, draining anything it sees. Climb above it unseen by building boulders and robots and transferring between them, absorb it, and take its place on its pedestal. Then move on to the next of 10,000 landscapes, using the secret code you have just won.
 
-NOTE: The PC version is untested, as I have not got a machine to test it on...
+Play with the BBC Mode 5 picture and its beeps, or switch at any time to a **Hi-Res picture** with softer, modern sounds (`F12`).
 
----
+The landscapes and their secret codes are made the way the original made them, using Mark Moxon's documented disassembly of the original ([thesentinel.bbcelite.com](https://thesentinel.bbcelite.com/)). The rest of the game is a remake, not a copy of the original's code.
+
+## Gallery
+
+| Title Screen (BBC) | Title Screen (Hi-Res) | Secret Code Entry |
+|---|---|---|
+| ![BBC title](docs/00_bbc_title.png) | ![Hi-Res title](docs/01_hires_title.png) | ![Secret code](docs/02_secret_code.png) |
+
+| Landscape Preview (BBC) | Landscape Preview (Hi-Res) | Landscape 0000 (BBC) |
+|---|---|---|
+| ![BBC preview](docs/03_bbc_preview.png) | ![Hi-Res preview](docs/04_hires_preview.png) | ![BBC landscape](docs/05_bbc_landscape.png) |
+
+| Sights Up (Hi-Res) | Experiment Lab (Hi-Res) | Experiment Lab (BBC) |
+|---|---|---|
+| ![Hi-Res sights](docs/06_hires_sights.png) | ![Hi-Res lab](docs/07_hires_lab.png) | ![BBC lab](docs/08_bbc_lab.png) |
+
+| Landscape Conquered |
+|---|
+| ![Victory](docs/09_hires_victory.png) |
+
+## Downloads
+
+| Release | What | Files |
+|---|---|---|
+| **v2.0** | Native Swift app (this code) | `Sentinel-v2.0-macOS-arm64.dmg` / `.zip` |
+| **v1.0** | The earlier Python and Rust versions, for Mac | `Sentinel-v1.0-Python.zip`, `Sentinel-v1.0-Rust-macOS-arm64.zip` |
+| v0.3, v0.4 | Earlier Python and Rust versions, including Windows | see the release pages |
+
+All are on the [Releases](../../releases) page. The app needs a Mac with Apple silicon and macOS 14 or later. It is ad hoc signed, not notarised: the first time, right-click **Sentinel.app** and choose **Open** (or allow it in **System Settings › Privacy & Security**).
+
+A full illustrated guide is in [`Sentinel_UserGuide.docx`](Sentinel_UserGuide.docx), and every control is in [`CONTROLS.md`](CONTROLS.md).
+
+## What's New in v2.0
+
+- **Native Swift app**: one small app with no Python or Rust runtime. It keeps its shape as the window is resized (`F10` or `Ctrl+Cmd+F` for full screen).
+- **Proven against v1.0**: the Swift and Rust versions give byte-for-byte identical logs for all 10,000 landscapes, scripted game-logic scenarios, and 7,410 scripted frames covering play, the lab, a controller, the key strip, a win and a game over: every drawing call, the BBC picture, every sound and controller rumble.
+- **Records** now live in `~/Library/Application Support/Sentinel/` (**View › Show Records in Finder**), so the app can be kept anywhere.
 
 ## Key Features
 
-- **Dual Graphics & Sound Modes (`F12` Toggle)**:
-  - Authentic 1986 BBC Model B Mode 5 Display: 256×248 Scaled 4× to 1024×992
-  - 1986 BBC Micro SN76489 Sound Chip: Authentic 4-channel square-wave & LFSR noise synthesis in BBC 86 mode.
-  - Native Hi-Res Vector/Polygon Mode: 1024×992
-  - Modern Sound System**: Warm, polyphonic sine/triangle synth chords, soft sub-bass heartbeats, and gentle pentatonic chimes when in H-Res mode
+- **Two pictures and two sound sets (`F12`)**: the BBC Mode 5 screen (256×248, shown 4× with scan lines) with square-wave and noise beeps, or a Hi-Res picture with soft chords.
+- **10,000 landscapes** made by the original's 40-bit generator, each with its own 8-digit secret code. Codes you win are remembered; `Tab` on the secret code screen fills in any code.
+- **The scanner box** shows when an enemy can see your robot (meanies may follow) or your square (it is draining you).
+- **Training mode (`F11`)**: 25 energy instead of 10, a tenth of the drain, slower meanies, and nothing added to your records.
+- **Experiment lab (`F3`)**: each landscape's height map, its generator's numbers, and all seven objects on a turntable.
+- **Aiming**: seven aiming speeds (`-` / `=`), `Shift` for slow, careful movement, and keys that start slowly when tapped.
+- **Timing**: smooth 60 fps or the BBC's own 12.5 Hz (`F5`).
+- **Controllers**: Xbox and PlayStation (DualShock 4 / DualSense), with speed proportional to stick travel, trigger fine and fast aim, and rumble.
 
-- **Exposure Static Scanner Box** (clear when hidden, half-density static when your head is spotted, intense full-density static when an enemy locks onto your tile).
+## Controls
 
-- **DualShock / DualSense & Xbox Controller Support + Adjustable Aiming Sensitivity**:
-  - Full USB/Bluetooth gamepad support where movement speed is **smoothly proportional to stick travel**
-  - `L2`/`LT` fine-aim damper and `R2`/`RT` fast-pan boost).
-  - Adjustable **Aiming Sensitivity** (`25% FINE` to `200% FAST` via `-`/`=` or `[`/`]`), automatic keyboard tap ramp-in, and `SHIFT` fine-aim precision clutch.
-
-- **Authentic 40-Bit LFSR & 11-Step Procedural Landscape Generator (`GenerateLandscape`)**:
-
-- **Interactive Algorithm Experiment Lab (`F3`)**:
-  - Inspect the live 31×31 elevation/flatness heatmap, 40-bit LFSR state bytes, tile data multiplier, and all 7 polar-coordinate 3D object blueprints (`0: TREE` through `6: PEDESTAL`).
-
----
-
-## Launching the Game:
-
-### macOS RUST
-- **Double-click** `Acornsoft SENTINEL (Rust).app` or `Launch Acornsoft SENTINEL (Rust).command`
-- Or build from source:
-  ```bash
-  cd RUST
-  cargo test --offline
-  cargo build --release --offline
-  ./target/release/bbc_sentinel
-  ```
-
-### Windows 10/11 RUST
-- **Double-click** `Launch_Sentinel_Rust.bat`.
-- Or build from source: `cargo build --release` (produces `target\release\bbc_sentinel.exe`)
-  
----
-
-### macOS Python
-- **Double-click** `Acornsoft SENTINEL.app` or `Launch Acornsoft SENTINEL.command`.
-- **From Terminal:**
-   ```bash
-   cd "PYTHON"
-   ../.venv/bin/python main.py
-   ```
-### Windows 10/11 Python
-- **Double Click** `Launch_Sentinel.bat`** or `python PYTHON\main.py`
-  
----
+- **Look and aim**: `S` `D` or `←` `→` turn, `L` `,` or `↑` `↓` look up and down (they move the sights when the sights are up) · hold `Shift` for careful movement · `U` U-turn
+- **Act**: `Space` sights up / down · `A` absorb · `T` / `B` / `R` create a tree / boulder / robot · `Q` transfer · `H` hyperspace · `P` pause · `Esc` back to the title screen
+- **Function keys** (`F1`–`F12`, or click the red strip under the picture): land 0000 · secret code · experiment lab · sound · frame rate · sights · absorb · transfer · hyperspace · full screen · training · BBC / Hi-Res
+- **Controllers**: sticks aim · `A`/`Cross` sights · `X`/`Square` absorb · `B`/`Circle` boulder · `Y`/`Triangle` robot · `View`/`Create` tree · `LB`/`L1` transfer · `RB`/`R1` hyperspace · `Menu`/`Options` pause · stick clicks, touchpad, `Share` or the `Xbox`/`PS` button U-turn
 
 ## How to Conquer a Landscape
 
-1. **Survey the Terrain (`S` / `D` / `L` / `,`)**:
-   - After viewing the isometric Sky-View Preview (`SPACE` to enter), pan around (`S` left, `D` right, `L` up, `,` down) to locate **The Sentinel** on its high peak and any **Sentries** on intermediate ridges.
-   - Flat buildable plateau tiles (`shape == 0`) are rendered in alternating checkerboard colours; sloped hillsides are shaded smoothly.
-2. **Gather Energy (`SPACE` then `A`)**:
-   - Press **`SPACE`** to bring up the crosshair sights.
-   - Aim at a **Tree** (`+1` energy) on a lower or equal-altitude flat tile whose base surface is visible, and press **`A`** to absorb it.
-3. **Climb via Boulder Stacks & Robot Transfers (`B`, `R`, `Q`)**:
-   - Aim at an empty flat tile at your current altitude (or 1 unit higher if visible) and press **`B`** (`-2` energy) to place a **Boulder**.
-   - You can stack multiple Boulders on top of each other as long as the top of the stack remains below your eye level.
-   - Place a **Robot** (`R`, `-3` energy) on top of the Boulder stack, aim at the new Robot, and press **`Q`** to transfer your consciousness into it.
-   - **Tip**: Once you transfer to the higher Robot, turn around (`U` for instant 180° U-turn), aim back down at your old Robot shell and the Boulders beneath it, and press **`A`** repeatedly to reclaim all their energy!
-4. **Absorb The Sentinel & Ascend the Pedestal**:
-   - Climb to a vantage point whose eye level is strictly higher than the top of **The Pedestal** beneath The Sentinel.
-   - Aim at **The Sentinel** and press **`A`** to absorb it for **`+4` energy**.
-   - With the Pedestal now vacant, aim at the Pedestal (or place a Robot on it) and press **`Q`** to transfer onto the Pedestal and conquer the landscape!
-   - Your remaining energy skips you forward by `+energy` landscapes in BCD and reveals the new **8-digit Secret Code** (also saved automatically in [`SAVES/sentinel_records.json`](SAVES/sentinel_records.json)).
+1. Look around (`S` `D` `L` `,`) and find the Sentinel on the highest point, and any sentries.
+2. Raise the sights (`Space`) and absorb trees (`A`) on squares you can see.
+3. To climb, put a boulder (`B`) on a flat square you can see, a robot (`R`) on top, and transfer into it (`Q`). Turn round (`U`) and absorb the robot and boulder you left behind.
+4. Stay out of the enemies' sight: if one can see your square, it drains you a unit at a time. Hyperspace (`H`, 3 energy) if you are trapped.
+5. Once you can see the Sentinel's square, absorb it, then transfer onto its empty pedestal. The next landscape is this one's number plus the energy you have left, and its code is shown and remembered.
 
----
+## Building from Source
+
+```bash
+./run_tests.sh          # the proof tests (about 30 seconds)
+./bundle_app.sh         # ~/Developer/Builds/Sentinel/Sentinel.app
+./package_release.sh 2.0
+```
+
+Everything builds outside iCloud Drive, in `~/Developer/Builds/Sentinel` (`SENTINEL_BUILD_DIR` to change it). `Sentinel.app/Contents/MacOS/SentinelApp --snapshot <dir>` renders the gallery pictures.
 
 ## Project Structure
 
-- [`PYTHON/`](PYTHON/): Native macOS Python (`pygame-ce` / SDL2) implementation
-  - [`PYTHON/main.py`](PYTHON/main.py): CLI & application launcher
-  - [`PYTHON/test_sentinel.py`](PYTHON/test_sentinel.py): 6-point verification & unit test suite
-  - [`PYTHON/sentinel/cpu6502_math.py`](PYTHON/sentinel/cpu6502_math.py): 6502 8/16-bit math, BCD arithmetic, 256-angle trig, and 40-bit `SeedLFSR`
-  - [`PYTHON/sentinel/landscape.py`](PYTHON/sentinel/landscape.py): 11-step `GenerateLandscape` pipeline, `GetTileShape`, enemy/tree spawning, and `CheckSecretCode`
-  - [`PYTHON/sentinel/objects3d.py`](PYTHON/sentinel/objects3d.py): 3D polar-coordinate blueprints for all 7 object types (`TREE`, `BOULDER`, `ROBOT`, `MEANIE`, `SENTRY`, `SENTINEL`, `PEDESTAL`)
-  - [`PYTHON/sentinel/gameplay.py`](PYTHON/sentinel/gameplay.py): Ray-casting (`FollowGazeVector`), elevation rules, energy economy, enemy gaze AI, and Meanies
-  - [`PYTHON/sentinel/renderer.py`](PYTHON/sentinel/renderer.py): Dual-mode 1986 BBC Mode 5 & 1024×992 Hi-Res filled-polygon renderer + Experiment Lab
-  - [`PYTHON/sentinel/font.py`](PYTHON/sentinel/font.py): Authentic BBC OS 1.20 8×8 bitmap font (`char_advance=6`) + Menlo Bold Hi-Res font
-  - [`PYTHON/sentinel/sound.py`](PYTHON/sentinel/sound.py): Procedural BBC SN76489 sound synthesiser
-  - [`PYTHON/sentinel/controller.py`](PYTHON/sentinel/controller.py): BBC keyboard & Xbox/PS5 DualSense controller manager
-  - [`PYTHON/sentinel/key_strip.py`](PYTHON/sentinel/key_strip.py): Interactive 12-button BBC red function key strip (`F1`–`F12`)
-  - [`PYTHON/sentinel/game.py`](PYTHON/sentinel/game.py): Top-level state machine & persistent records manager
-- [`SAVES/sentinel_records.json`](SAVES/sentinel_records.json): Persistent unlocked landscape Secret Codes & progression records
-- [`USER_GUIDE.md`](USER_GUIDE.md): Beginner-friendly getting-started guide and Landscape `0000` walkthrough
-- [`CONTROLS.md`](CONTROLS.md): Complete keyboard, function key strip, and gamepad control reference
-- [`CRAMMOND_6502_TO_PYTHON_CONVERSION_GUIDE.md`](CRAMMOND_6502_TO_PYTHON_CONVERSION_GUIDE.md): Architectural dissection and mapping of original 6502 assembly to Python
-- [`PYTHON_TO_RUST_CONVERSION_GUIDE.md`](PYTHON_TO_RUST_CONVERSION_GUIDE.md): Reference guide for porting architecture and logic to Rust
+- [`Sources/SentinelCore/`](Sources/SentinelCore/): the game, with no Mac frameworks
+  - `Landscape.swift`, `Math6502.swift`: the landscape generator, the 40-bit seed generator and secret codes
+  - `Gameplay.swift`: sight lines, absorbing, creating, transferring, hyperspace, the enemies and meanies
+  - `Objects3D.swift`, `Renderer.swift`, `PixelBuffer.swift`, `Font.swift`: the BBC and Hi-Res pictures and the lab
+  - `Sound.swift`: both sound sets, synthesised at start-up
+  - `Controller.swift`, `KeyStrip.swift`, `Game.swift`: input, the function-key strip, the screens and records
+  - `Trace.swift`: the proof log
+- [`Sources/SentinelApp/`](Sources/SentinelApp/): the Mac app (window, Core Graphics drawing, sound, controllers, snapshots)
+- [`Sources/SentinelTrace/`](Sources/SentinelTrace/): `sentinel-trace`, which prints the proof log
+- [`Tests/`](Tests/): the proof tests and their scripts, with the v1.0 Rust results pinned
+- [`docs/`](docs/): the gallery; [`docs/guide/`](docs/guide/): the guide's source. Edit `Sentinel_UserGuide.md` and run `build_guide.py` (it needs `wordcraft-cli`); don't edit the .docx, as a rebuild replaces it.

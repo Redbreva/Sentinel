@@ -242,6 +242,15 @@ while let a = args.next() {
     case "--icon":
         if let path = args.next() { Snapshot.writeIcon(to: path) }
         exit(0)
+    case "--snapshot-script":
+        // --snapshot-script SCRIPT DIR FRAME[,FRAME...]: shots named f<frame>.png
+        if let file = args.next(), let dir = args.next(), let list = args.next(),
+           let text = try? String(contentsOfFile: file, encoding: .utf8) {
+            var shots: [Int: String] = [:]
+            for f in list.split(separator: ",") { if let n = Int(f) { shots[n] = "f\(n)" } }
+            Snapshot.run(script: text, shots: shots, outputDirectory: dir)
+        }
+        exit(0)
     case "--snapshot":
         if let dir = args.next() { Snapshot.run(outputDirectory: dir) }
         exit(0)

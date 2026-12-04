@@ -11,14 +11,13 @@ enum Snapshot {
         40: "00_bbc_title",
         90: "01_hires_title",
         140: "02_secret_code",
-        200: "03_bbc_preview",
-        300: "04_bbc_landscape",
-        340: "05_bbc_sights",
-        400: "06_hires_landscape",
-        440: "07_hires_sights",
-        520: "08_hires_lab",
-        600: "09_bbc_lab",
-        700: "10_hires_victory",
+        190: "03_bbc_preview",
+        230: "04_hires_preview",
+        570: "05_bbc_landscape",
+        640: "06_hires_sights",
+        700: "07_hires_lab",
+        740: "08_bbc_lab",
+        800: "09_hires_victory",
     ]
 
     static let script = """
@@ -30,26 +29,21 @@ enum Snapshot {
     124 digit 4
     126 digit 2
     130 key tab
-    170 key enter
-    210 key space
-    220 hold d
-    250 rel d
-    320 key space
-    330 hold l
-    336 rel l
-    345 key f12
-    360 hold s
-    380 rel s
-    420 hold right
-    430 rel right
-    460 key f3
-    470 key 1
-    560 key f12
-    580 key 2
-    620 key escape
-    630 key f12
-    640 key space
-    650 win
+    150 key escape
+    160 key f1
+    200 key f12
+    240 key f12
+    250 key space
+    270 hold d
+    540 rel d
+    580 key space
+    610 key f12
+    650 key f3
+    660 key 6
+    710 key f12
+    750 key escape
+    760 key f12
+    770 win
     """
 
     static func makeContext(scale: CGFloat) -> CGContext? {
@@ -69,7 +63,10 @@ enum Snapshot {
         print("wrote \(url.path)")
     }
 
-    static func run(outputDirectory: String) {
+    static func run(outputDirectory: String) { run(script: script, shots: shots, outputDirectory: outputDirectory) }
+
+    /// Any script in the trace format, photographed at the given frames.
+    static func run(script: String, shots: [Int: String], outputDirectory: String) {
         let dir = URL(fileURLWithPath: outputDirectory)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let work = FileManager.default.temporaryDirectory.appendingPathComponent("sentinel-snapshot-\(UUID().uuidString)")
