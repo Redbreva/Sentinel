@@ -18,3 +18,7 @@ build/
 target/
 **/*.rs.bk
 Cargo.lock.orig
+
+# Swift
+.build/
+.swiftpm/

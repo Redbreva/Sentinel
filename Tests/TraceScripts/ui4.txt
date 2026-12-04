@@ -1,0 +1,20 @@
+# Landscape 4321 by its code, then left to the enemies until the game is over
+5 key f2
+10 digit 4
+12 digit 3
+14 digit 2
+16 digit 1
+20 key tab
+25 key enter
+35 key space
+45 dt 10
+700 dt 60
+710 key f12
+740 key f12
+760 key enter
+770 key space
+780 key f12
+790 dt 10
+1300 dt 60
+1310 key space
+1320 key escape

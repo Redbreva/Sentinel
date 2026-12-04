@@ -1,0 +1,162 @@
+# Title screen, hover over the key strip, Hi-Res and back
+10 move 50 1024
+20 move 140 1030
+25 move 500 400
+30 key f12
+60 key f12
+# Secret code screen: four digits, backspace, a wrong code, tab, arrows, a valid code
+80 key c
+90 digit 0
+95 digit 0
+100 digit 4
+105 digit 2
+110 key backspace
+115 digit 3
+120 digit 1
+121 digit 1
+122 digit 1
+123 digit 1
+124 digit 1
+125 digit 1
+126 digit 1
+127 digit 1
+130 key enter
+150 key tab
+160 key up
+165 key down
+170 key enter
+# Preview, back to the title, preview again, play
+200 key escape
+210 key space
+230 key space
+# Panning: held keys, Shift for fine aim
+240 hold d
+300 rel d
+310 shift 1
+311 hold s
+350 rel s
+351 shift 0
+360 hold l
+390 rel l
+395 hold comma
+420 rel comma
+425 hold left
+440 rel left
+# Sights: on, moved to the edges (the view pans), actions
+450 key space
+460 hold right
+560 rel right
+565 hold up
+620 rel up
+625 hold down
+700 rel down
+705 hold left
+720 rel left
+730 key a
+740 key b
+750 key r
+760 key q
+770 key t
+780 key u
+790 key a
+# Pause
+800 key p
+820 key space
+830 key p
+850 key p
+# Function keys and aim sensitivity
+870 key f4
+880 key a
+890 key f4
+900 key f5
+960 key f5
+970 key f10
+980 key f10
+990 key f11
+1000 key f11
+1010 key minus
+1020 key minus
+1030 key equals
+1040 key openbracket
+1050 key closebracket
+1055 key f6
+1060 key f6
+# The lab
+1070 key f3
+1080 key 1
+1090 key 2
+1100 key 3
+1110 key 4
+1120 key 5
+1130 key 6
+1140 key 7
+1150 key n
+1160 key p
+1170 key f12
+1200 key f12
+1210 key escape
+# A controller
+1230 pad conn DualSense Wireless Controller
+1240 pad axes 0.8 -0.3 0 0 0 0
+1300 pad axes 0 0 -0.5 0.6 0.5 0.7
+1360 pad axes 0.05 0.02 0 0 0 0
+1370 pad axes 0 0 0 0 0 0
+1380 pad btn 1
+1385 pad btn 0
+1390 pad btn 2048
+1420 pad btn 8192
+1450 pad btn 0
+1460 pad btn 4
+1465 pad btn 0
+1470 pad btn 2
+1475 pad btn 0
+1480 pad btn 8
+1485 pad btn 0
+1490 pad btn 64
+1495 pad btn 0
+1500 pad btn 64
+1505 pad btn 0
+1510 pad btn 32
+1515 pad btn 0
+1520 pad btn 512
+1525 pad btn 0
+1530 pad btn 16
+1535 pad btn 0
+1540 pad off
+# Clicking the key strip
+1560 click 469 1024
+1580 click 891 1024
+1600 click 891 1024
+1610 click 10 995
+1620 move 100 500
+# Hi-Res play, then other frame rates
+1630 key f12
+1700 key f12
+1710 dt 30
+1770 dt 12.5
+1800 dt 60
+# Leave the enemies to it, then hyperspace
+1810 key space
+2300 key h
+2320 key enter
+2330 key space
+2600 key h
+2620 key h
+2640 key h
+2660 key h
+2680 key h
+2700 key space
+2720 key enter
+# Outcome or play on: Escape to the title, F1, training mode
+2800 key escape
+2810 key escape
+2820 key f1
+2830 key enter
+2840 key f11
+2850 hold d
+2950 rel d
+3100 key f9
+3120 key escape
+3130 key escape
+3140 key f2
+3150 key escape

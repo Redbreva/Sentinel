@@ -1,0 +1,20 @@
+# A win: the victory screen, records saved, on to the next landscape
+5 key space
+15 key space
+25 key space
+30 win
+60 key f12
+100 key f12
+140 key enter
+150 key space
+# Left to the enemies at a coarse time step until the game is over
+160 dt 4
+900 dt 60
+910 key f12
+950 key f12
+960 key enter
+970 key space
+980 dt 4
+1600 dt 60
+1610 key escape
+1620 key escape
