@@ -36,7 +36,7 @@ The landscapes and their secret codes are made the way the original made them, u
 
 All are on the [Releases](../../releases) page. The app needs a Mac with Apple silicon and macOS 14 or later. It is ad hoc signed, not notarised: the first time, right-click **Sentinel.app** and choose **Open** (or allow it in **System Settings › Privacy & Security**).
 
-A full illustrated guide is in [`Sentinel_UserGuide.docx`](Sentinel_UserGuide.docx), and every control is in [`CONTROLS.md`](CONTROLS.md).
+A full illustrated guide, `Sentinel_UserGuide.pdf`, is packed beside the app in the release downloads (from the next release on), and every control is in [`CONTROLS.md`](CONTROLS.md).
 
 ## What's New in v2.0
 
@@ -92,4 +92,4 @@ Everything builds outside iCloud Drive, in `~/Developer/Builds/Sentinel` (`SENTI
 - [`Sources/SentinelApp/`](Sources/SentinelApp/): the Mac app (window, Core Graphics drawing, sound, controllers, snapshots)
 - [`Sources/SentinelTrace/`](Sources/SentinelTrace/): `sentinel-trace`, which prints the proof log
 - [`Tests/`](Tests/): the proof tests and their scripts, with the v1.0 Rust results pinned
-- [`docs/`](docs/): the gallery; [`docs/guide/`](docs/guide/): the guide's source. Edit `Sentinel_UserGuide.md` and run `build_guide.py` (it needs `wordcraft-cli`); don't edit the .docx, as a rebuild replaces it.
+- [`docs/`](docs/): the gallery; [`docs/guide/`](docs/guide/): the guide's source. Edit `Sentinel_UserGuide.md` and run `python3 docs/guide/build_guide.py` (it needs `wordcraft-cli`). The PDF is not kept in the repository; `./package_release.sh` rebuilds it.

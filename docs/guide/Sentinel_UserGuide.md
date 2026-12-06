@@ -1,19 +1,16 @@
 ---
 title: Sentinel
-subtitle: "macOS Native Edition, version 2.0: User Guide"
+subtitle: macOS Native Edition, version 2.0
+cover: ../10_bbc_vista.png
+cover_alt: The Sentinel, its sentries and trees seen across landscape 0777 on the BBC Mode 5 screen
+palette: 006A80 0091AD DDF3F7
 ---
 
-A Mac version of Geoff Crammond's **The Sentinel**, the 1986 Firebird game for the BBC Micro Model B.
+A native macOS recreation of Geoff Crammond’s 1986 BBC Micro game The Sentinel, from Firebird, built in Swift with AppKit, AVFoundation, GameController and CoreHaptics — zero external dependencies, and nothing is downloaded.
 
-It is built in Swift with Apple's own AppKit, AVFoundation and GameController. No third-party code was used, and nothing is downloaded.
-
-You stand on a strange, chequered landscape with a little energy and no weapons. High on the tallest point stands the Sentinel, slowly turning, and anything it sees, it drains. The idea is to climb above it without being seen, absorb it, and take its place. Then you move on to the next landscape. There are 10,000 of them.
-
-If you want a healthy dose of nostalgia, you can play with the BBC Model B Mode 5 picture and its beeps. However if your taste is for something a little more contemporary, you can switch at any time to a Hi-Res picture with softer, modern sounds.
+You stand on a chequered landscape with a little energy and no weapons, while high on the tallest point the Sentinel slowly turns, draining anything it sees. Climb above it unseen, absorb it and take its place, then move on to the next of 10,000 landscapes. Play with the BBC Model B Mode 5 picture and its beeps, or switch at any time to a Hi-Res picture with softer, modern sounds.
 
 NOTE: This is a remake built from the original's documented design, not a copy of its code. The landscapes and their secret codes are made the way the original made them, but the way the game plays is this edition's own.
-
-\blank
 
 # Background
 
