@@ -36,8 +36,6 @@ The landscapes and their secret codes are made the way the original made them, u
 
 All are on the [Releases](../../releases) page. The app needs a Mac with Apple silicon and macOS 14 or later. It is ad hoc signed, not notarised: the first time, right-click **Sentinel.app** and choose **Open** (or allow it in **System Settings › Privacy & Security**).
 
-A full illustrated guide, `Sentinel_UserGuide.pdf`, is packed beside the app in the release downloads (from the next release on), and every control is in [`CONTROLS.md`](CONTROLS.md).
-
 ## What's New in v2.0
 
 - **Native Swift app**: one small app with no Python or Rust runtime. It keeps its shape as the window is resized (`F10` or `Ctrl+Cmd+F` for full screen).
@@ -57,6 +55,8 @@ A full illustrated guide, `Sentinel_UserGuide.pdf`, is packed beside the app in 
 
 ## Controls
 
+Every key and controller button is listed in [`CONTROLS.md`](CONTROLS.md).
+
 - **Look and aim**: `S` `D` or `←` `→` turn, `L` `,` or `↑` `↓` look up and down (they move the sights when the sights are up) · hold `Shift` for careful movement · `U` U-turn
 - **Act**: `Space` sights up / down · `A` absorb · `T` / `B` / `R` create a tree / boulder / robot · `Q` transfer · `H` hyperspace · `P` pause · `Esc` back to the title screen
 - **Function keys** (`F1`–`F12`, or click the red strip under the picture): land 0000 · secret code · experiment lab · sound · frame rate · sights · absorb · transfer · hyperspace · full screen · training · BBC / Hi-Res
@@ -70,7 +70,13 @@ A full illustrated guide, `Sentinel_UserGuide.pdf`, is packed beside the app in 
 4. Stay out of the enemies' sight: if one can see your square, it drains you a unit at a time. Hyperspace (`H`, 3 energy) if you are trapped.
 5. Once you can see the Sentinel's square, absorb it, then transfer onto its empty pedestal. The next landscape is this one's number plus the energy you have left, and its code is shown and remembered.
 
-## Building from Source
+## User Guide
+
+The illustrated user guide, `Sentinel_UserGuide.pdf`, is packed beside the app in the release downloads (from the next release on).
+
+It is built from `docs/guide/Sentinel_UserGuide.md` by `python3 docs/guide/build_guide.py` (it needs `wordcraft-cli`, and Swift to check the page layout). Edit the Markdown, not the PDF: the PDF is not kept in the repository, and `./package_release.sh` rebuilds it.
+
+## Building & Testing
 
 ```bash
 ./run_tests.sh          # the proof tests (about 30 seconds)
@@ -92,4 +98,4 @@ Everything builds outside iCloud Drive, in `~/Developer/Builds/Sentinel` (`SENTI
 - [`Sources/SentinelApp/`](Sources/SentinelApp/): the Mac app (window, Core Graphics drawing, sound, controllers, snapshots)
 - [`Sources/SentinelTrace/`](Sources/SentinelTrace/): `sentinel-trace`, which prints the proof log
 - [`Tests/`](Tests/): the proof tests and their scripts, with the v1.0 Rust results pinned
-- [`docs/`](docs/): the gallery; [`docs/guide/`](docs/guide/): the guide's source. Edit `Sentinel_UserGuide.md` and run `python3 docs/guide/build_guide.py` (it needs `wordcraft-cli`). The PDF is not kept in the repository; `./package_release.sh` rebuilds it.
+- [`docs/`](docs/): the gallery; [`docs/guide/`](docs/guide/): the guide's source (see User Guide).
