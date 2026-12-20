@@ -11,6 +11,9 @@ let package = Package(
         .executable(name: "SentinelApp", targets: ["SentinelApp"]),
         .executable(name: "sentinel-trace", targets: ["SentinelTrace"])
     ],
+    dependencies: [
+        .package(url: "https://github.com/Redbreva/BBCGameKit.git", from: "1.0.1"),
+    ],
     targets: [
         .target(
             name: "SentinelCore",
@@ -18,7 +21,10 @@ let package = Package(
         ),
         .executableTarget(
             name: "SentinelApp",
-            dependencies: ["SentinelCore"],
+            dependencies: [
+                "SentinelCore",
+                .product(name: "BBCController", package: "BBCGameKit"),
+            ],
             path: "Sources/SentinelApp",
             linkerSettings: [
                 .linkedFramework("AppKit"),

@@ -1,4 +1,5 @@
 import AppKit
+import BBCController
 import QuartzCore
 import SentinelCore
 
@@ -42,6 +43,7 @@ final class GameView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let app, let ctx = NSGraphicsContext.current?.cgContext else { return }
         app.runFrame(CGPainter(ctx), bounds.size)
+        app.drawControllerPill(in: ctx, size: bounds.size)
     }
 
     override func updateTrackingAreas() {
@@ -81,6 +83,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let game: SentinelApp
     let audio = Audio()
     let pad = Gamepad()
+    private lazy var controllerSession = BBCControllerSession(
+        monitor: pad.controllerMonitor,
+        allowedModes: [.keys, .joystick],
+        defaultsKey: "sentinel.controlMode"
+    )
+    private var lastPadConnected = false
     private var displayLink: CADisplayLink?
     private var lastFrame: CFTimeInterval = 0
 
@@ -226,7 +234,64 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         texts.removeAll()
         click = nil
 
+        pad.controllerMonitor.refreshController()
+        let hasPad = pad.hasController
+        if hasPad && !lastPadConnected && !controllerSession.isJoystickActive {
+            controllerSession.selectMode(.joystick)
+        }
+        let tick = controllerSession.tick(
+            dt: dt,
+            isPlaying: game.state == .playing,
+            isPaused: game.paused,
+            allowBatteryPopup: true
+        )
+        if tick.shouldAutoPause && !game.paused {
+            game.paused = true
+        }
+        if !game.paused && controllerSession.pauseBanner != .none {
+            controllerSession.clearPauseBanner()
+        }
+        lastPadConnected = hasPad
+
         game.frame(input, painter, FRect.fromMinSize(Pos2(0, 0), Float(size.width), Float(size.height)), dt)
+    }
+
+    func drawControllerPill(in ctx: CGContext, size: CGSize) {
+        let text: String
+        let accent: NSColor
+        if game.paused && controllerSession.pauseBanner == .disconnected {
+            text = "CONTROLLER DISCONNECTED — PAUSED"
+            accent = .systemOrange
+        } else if game.paused && controllerSession.pauseBanner == .reconnected {
+            text = "CONTROLLER RECONNECTED — RESUME WHEN READY"
+            accent = .systemGreen
+        } else if controllerSession.showLowBatteryBanner {
+            text = "CONTROLLER BATTERY LOW (\(controllerSession.lowBatteryToastPercent)%)"
+            accent = .systemOrange
+        } else {
+            return
+        }
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedSystemFont(ofSize: 13, weight: .bold),
+            .foregroundColor: NSColor.white,
+        ]
+        let attr = NSAttributedString(string: text, attributes: attrs)
+        let textSize = attr.size()
+        let padX: CGFloat = 16, padY: CGFloat = 8
+        let pillW = textSize.width + padX * 2
+        let pillH = textSize.height + padY * 2
+        let rect = CGRect(x: (size.width - pillW) * 0.5, y: 18, width: pillW, height: pillH)
+        let path = CGPath(roundedRect: rect, cornerWidth: pillH * 0.5, cornerHeight: pillH * 0.5, transform: nil)
+        ctx.saveGState()
+        ctx.setFillColor(NSColor(white: 0.06, alpha: 0.88).cgColor)
+        ctx.addPath(path)
+        ctx.fillPath()
+        ctx.setStrokeColor(accent.withAlphaComponent(0.95).cgColor)
+        ctx.setLineWidth(2)
+        ctx.addPath(path)
+        ctx.strokePath()
+        ctx.restoreGState()
+        attr.draw(at: CGPoint(x: rect.minX + padX, y: rect.minY + padY))
     }
 }
 
