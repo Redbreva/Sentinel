@@ -167,16 +167,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         appMenu.addItem(withTitle: "Quit Sentinel", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
 
+        let gameItem = NSMenuItem()
+        main.addItem(gameItem)
+        let gameMenu = NSMenu(title: "Game")
+        gameMenu.addItem(withTitle: "Pause / Resume (P)", action: #selector(menuPause), keyEquivalent: "p")
+        gameMenu.addItem(withTitle: "Return to Title", action: #selector(menuTitle), keyEquivalent: "")
+        gameMenu.addItem(.separator())
+        gameMenu.addItem(withTitle: "Show Records in Finder", action: #selector(menuRecords), keyEquivalent: "")
+        gameItem.submenu = gameMenu
+
         let viewItem = NSMenuItem()
         main.addItem(viewItem)
         let viewMenu = NSMenu(title: "View")
-        viewMenu.addItem(withTitle: "Show Records in Finder", action: #selector(menuRecords), keyEquivalent: "")
         let fs = viewMenu.addItem(withTitle: "Toggle Full Screen", action: #selector(menuFullScreen), keyEquivalent: "f")
         fs.keyEquivalentModifierMask = [.command, .control]
         viewItem.submenu = viewMenu
         NSApp.mainMenu = main
     }
 
+    @objc func menuPause() { if game.state == .playing { game.paused.toggle() } }
+    @objc func menuTitle() { if game.state != .title { game.state = .title; game.paused = false } }
     @objc func menuRecords() {
         guard let dir = game.savesDir else { return }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

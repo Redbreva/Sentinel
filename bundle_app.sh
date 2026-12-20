@@ -76,6 +76,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <string>public.app-category.strategy-games</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSHumanReadableCopyright</key>
+    <string>Outclimb and absorb the watchful Sentinel across 10,000 landscapes in Geoff Crammond's 1986 strategy classic.</string>
     <key>GCSupportedGameControllers</key>
     <array>
         <dict>
