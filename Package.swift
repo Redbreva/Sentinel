@@ -24,6 +24,7 @@ let package = Package(
             dependencies: [
                 "SentinelCore",
                 .product(name: "BBCController", package: "BBCGameKit"),
+                .product(name: "BBCIconMask", package: "BBCGameKit"),
             ],
             path: "Sources/SentinelApp",
             linkerSettings: [
