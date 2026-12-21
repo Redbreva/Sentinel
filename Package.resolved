@@ -1,13 +1,13 @@
 {
-  "originHash" : "850b592642b9e84c286cf523076e4c51dd2eaaf1e9b3fa8e0a173e075323c001",
+  "originHash" : "bf49062344b5d5c806d8edb5d89ca0e433948c78a7170e048c2cbc0d31fc5532",
   "pins" : [
     {
       "identity" : "bbcgamekit",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Redbreva/BBCGameKit.git",
       "state" : {
-        "revision" : "2c6d527e36d982ba8fb599841ac5976a6b0fd9a7",
-        "version" : "1.0.1"
+        "revision" : "490c5a68cf6d7d7eeceb5e48e1ba8683067f870d",
+        "version" : "1.1.1"
       }
     }
   ],
