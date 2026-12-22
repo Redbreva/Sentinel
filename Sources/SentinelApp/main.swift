@@ -86,9 +86,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private lazy var controllerSession = BBCControllerSession(
         monitor: pad.controllerMonitor,
         allowedModes: [.keys, .joystick],
-        defaultsKey: "sentinel.controlMode"
+        defaultsKey: "sentinel.controlMode",
+        selectsControllerOnConnect: true
     )
-    private var lastPadConnected = false
     private var displayLink: CADisplayLink?
     private var lastFrame: CFTimeInterval = 0
 
@@ -245,10 +245,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         click = nil
 
         pad.controllerMonitor.refreshController()
-        let hasPad = pad.hasController
-        if hasPad && !lastPadConnected && !controllerSession.isJoystickActive {
-            controllerSession.selectMode(.joystick)
-        }
         let tick = controllerSession.tick(
             dt: dt,
             isPlaying: game.state == .playing,
@@ -261,7 +257,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if !game.paused && controllerSession.pauseBanner != .none {
             controllerSession.clearPauseBanner()
         }
-        lastPadConnected = hasPad
 
         game.frame(input, painter, FRect.fromMinSize(Pos2(0, 0), Float(size.width), Float(size.height)), dt)
     }
