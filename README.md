@@ -1,4 +1,4 @@
-# Sentinel (macOS Native Edition) — v2.1
+# Sentinel (macOS Native Edition) — v2.2
 
 A Mac version of **Geoff Crammond's *The Sentinel***, the 1986 Firebird game for the BBC Micro Model B, built in Swift with **AppKit**, **AVFoundation**, **GameController** and **CoreHaptics**. It uses no third-party code and downloads nothing.
 
@@ -30,14 +30,21 @@ The landscapes and their secret codes are made the way the original made them, u
 
 | Release | What | Files |
 |---|---|---|
-| **v2.1** | Controller pause and a new icon (this code) | `Sentinel-v2.1-macOS-arm64.dmg` / `.zip` |
+| **v2.2** | Remembered display (this code) | `Sentinel-v2.2-macOS-arm64.dmg` / `.zip` |
+| **v2.1** | Controller pause and a new icon | `Sentinel-v2.1-macOS-arm64.dmg` / `.zip` |
 | **v2.0** | Native Swift app | `Sentinel-v2.0-macOS-arm64.dmg` / `.zip` |
 | **v1.0** | The earlier Python and Rust versions, for Mac | `Sentinel-v1.0-Python.zip`, `Sentinel-v1.0-Rust-macOS-arm64.zip` |
 | v0.3, v0.4 | Earlier Python and Rust versions, including Windows | see the release pages |
 
 All are on the [Releases](../../releases) page. The app needs a Mac with Apple silicon and macOS 14 or later. It is ad hoc signed, not notarised: the first time, right-click **Sentinel.app** and choose **Open** (or allow it in **System Settings › Privacy & Security**).
 
-## What's New in v2.1
+## What's New in v2.2
+
+- **The game remembers your display**: it starts in the BBC picture the first time, then in whichever you last chose with `F12`.
+
+The game is unchanged.
+
+## What Was New in v2.1
 
 - **Losing the controller pauses the game**, and a message says when it has reconnected; `P` or `Space` carries on.
 - **Low-battery warning** for the controller.
@@ -90,7 +97,7 @@ It is built from `docs/guide/Sentinel_UserGuide.md` by `python3 docs/guide/build
 ```bash
 ./run_tests.sh          # the proof tests (about 30 seconds)
 ./bundle_app.sh         # ~/Developer/Builds/Sentinel/Sentinel.app
-./package_release.sh 2.1
+./package_release.sh 2.2
 ```
 
 Everything builds outside iCloud Drive, in `~/Developer/Builds/Sentinel` (`SENTINEL_BUILD_DIR` to change it). `Sentinel.app/Contents/MacOS/SentinelApp --snapshot <dir>` renders the gallery pictures.

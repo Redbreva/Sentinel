@@ -258,7 +258,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             controllerSession.clearPauseBanner()
         }
 
+        let wasHires = game.renderer.hiresMode
         game.frame(input, painter, FRect.fromMinSize(Pos2(0, 0), Float(size.width), Float(size.height)), dt)
+        if game.renderer.hiresMode != wasHires { UserDefaults.standard.set(!wasHires, forKey: "hiresMode") }
     }
 
     func drawControllerPill(in ctx: CGContext, size: CGSize) {
@@ -302,7 +304,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
 // MARK: - Entry
 
-var hires = false
+// Classic the first time the game is run, then the display last chosen
+var hires = UserDefaults.standard.bool(forKey: "hiresMode")
 var landscape = 0
 var args = CommandLine.arguments.dropFirst().makeIterator()
 while let a = args.next() {

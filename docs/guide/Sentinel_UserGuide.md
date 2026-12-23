@@ -1,6 +1,6 @@
 ---
 title: Sentinel
-subtitle: macOS Native Edition — Version 2.1
+subtitle: macOS Native Edition — Version 2.2
 cover: ../06_hires_sights.png
 cover_alt: Sights up on a chequered landscape in Hi-Res mode
 palette: 006A80 0091AD DDF3F7
@@ -141,7 +141,7 @@ Supported controllers rumble when you are absorbed.
 
 # Display, Audio & Saves
 
-- **BBC vs. Hi-Res (F12):** Switch between the authentic 256 × 248 BBC Mode 5 picture with scanlines and beeps, and the full-resolution Hi-Res renderer with softer sounds.
+- **BBC vs. Hi-Res (F12):** Switch between the authentic 256 × 248 BBC Mode 5 picture with scanlines and beeps, and the full-resolution Hi-Res renderer with softer sounds. The first time you play, the game starts in the BBC picture; after that it starts in whichever you used last.
 - **Frame Rate (F5):** Toggle smooth **60 fps** or the BBC Micro’s authentic **12.5 fps**.
 - **Window & Full Screen:** Aspect-locked resizing; press **F10**, **⌃⌘F**, or the green window button for full screen.
 - **Saved Records:** Highest landscape reached, total conquered, discovered secret codes, and aiming speed are saved in your Library (**View › Show Records in Finder**).
