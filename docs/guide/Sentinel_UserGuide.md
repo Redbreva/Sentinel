@@ -1,6 +1,6 @@
 ---
 title: Sentinel
-subtitle: macOS Native Edition — Version 2.0
+subtitle: macOS Native Edition — Version 2.1
 cover: ../06_hires_sights.png
 cover_alt: Sights up on a chequered landscape in Hi-Res mode
 palette: 006A80 0091AD DDF3F7
@@ -120,7 +120,7 @@ Aiming speed adjusts across seven steps (**25%–200%**) and is remembered betwe
 
 ## Xbox and PlayStation Controllers
 
-Connect by USB or Bluetooth before or during play; the controller name appears on the title screen. If a controller disconnects mid-game, keyboard control remains active immediately.
+Connect by USB or Bluetooth before or during play; the controller name appears on the title screen. If a controller disconnects mid-game, the game pauses; press **P** or **Space** to carry on with the keyboard, or reconnect the controller first.
 
 | Control | Does |
 |---|---|

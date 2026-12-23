@@ -22,7 +22,7 @@ if [[ ! -x "$BIN_PATH" ]]; then
 fi
 
 APP_NAME="Sentinel.app"
-VERSION="2.0.0"
+VERSION="2.1.0"
 BUILD_NUM="2"
 
 WORK="$(mktemp -d)"

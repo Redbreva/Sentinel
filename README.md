@@ -1,4 +1,4 @@
-# Sentinel (macOS Native Edition) — v2.0
+# Sentinel (macOS Native Edition) — v2.1
 
 A Mac version of **Geoff Crammond's *The Sentinel***, the 1986 Firebird game for the BBC Micro Model B, built in Swift with **AppKit**, **AVFoundation**, **GameController** and **CoreHaptics**. It uses no third-party code and downloads nothing.
 
@@ -30,13 +30,22 @@ The landscapes and their secret codes are made the way the original made them, u
 
 | Release | What | Files |
 |---|---|---|
-| **v2.0** | Native Swift app (this code) | `Sentinel-v2.0-macOS-arm64.dmg` / `.zip` |
+| **v2.1** | Controller pause and a new icon (this code) | `Sentinel-v2.1-macOS-arm64.dmg` / `.zip` |
+| **v2.0** | Native Swift app | `Sentinel-v2.0-macOS-arm64.dmg` / `.zip` |
 | **v1.0** | The earlier Python and Rust versions, for Mac | `Sentinel-v1.0-Python.zip`, `Sentinel-v1.0-Rust-macOS-arm64.zip` |
 | v0.3, v0.4 | Earlier Python and Rust versions, including Windows | see the release pages |
 
 All are on the [Releases](../../releases) page. The app needs a Mac with Apple silicon and macOS 14 or later. It is ad hoc signed, not notarised: the first time, right-click **Sentinel.app** and choose **Open** (or allow it in **System Settings › Privacy & Security**).
 
-## What's New in v2.0
+## What's New in v2.1
+
+- **Losing the controller pauses the game**, and a message says when it has reconnected; `P` or `Space` carries on.
+- **Low-battery warning** for the controller.
+- **A Game menu** with Pause / Resume (`Cmd+P`), Return to Title and Show Records in Finder.
+- **New app icon**.
+- **User guide in the downloads**: `Sentinel_UserGuide.pdf`, an illustrated A4 guide, is now beside the app in the .dmg and .zip.
+
+## What Was New in v2.0
 
 - **Native Swift app**: one small app with no Python or Rust runtime. It keeps its shape as the window is resized (`F10` or `Ctrl+Cmd+F` for full screen).
 - **Proven against v1.0**: the Swift and Rust versions give byte-for-byte identical logs for all 10,000 landscapes, scripted game-logic scenarios, and 7,410 scripted frames covering play, the lab, a controller, the key strip, a win and a game over: every drawing call, the BBC picture, every sound and controller rumble.
@@ -72,7 +81,7 @@ Every key and controller button is listed in [`CONTROLS.md`](CONTROLS.md).
 
 ## User Guide
 
-The illustrated user guide, `Sentinel_UserGuide.pdf`, is packed beside the app in the release downloads (from the next release on).
+The illustrated user guide, `Sentinel_UserGuide.pdf`, is packed beside the app in the release downloads.
 
 It is built from `docs/guide/Sentinel_UserGuide.md` by `python3 docs/guide/build_guide.py` (it needs `wordcraft-cli`, and Swift to check the page layout). Edit the Markdown, not the PDF: the PDF is not kept in the repository, and `./package_release.sh` rebuilds it.
 
@@ -81,7 +90,7 @@ It is built from `docs/guide/Sentinel_UserGuide.md` by `python3 docs/guide/build
 ```bash
 ./run_tests.sh          # the proof tests (about 30 seconds)
 ./bundle_app.sh         # ~/Developer/Builds/Sentinel/Sentinel.app
-./package_release.sh 2.0
+./package_release.sh 2.1
 ```
 
 Everything builds outside iCloud Drive, in `~/Developer/Builds/Sentinel` (`SENTINEL_BUILD_DIR` to change it). `Sentinel.app/Contents/MacOS/SentinelApp --snapshot <dir>` renders the gallery pictures.
