@@ -7,13 +7,15 @@
 100 key f12
 140 key enter
 150 key space
-# Left to the enemies at a coarse time step until the game is over
+# A U-turn wakes the enemy, which turns and turns at a coarse time step and never finds the player
+155 key u
 160 dt 4
 900 dt 60
 910 key f12
 950 key f12
 960 key enter
 970 key space
+975 key u
 980 dt 4
 1600 dt 60
 1610 key escape

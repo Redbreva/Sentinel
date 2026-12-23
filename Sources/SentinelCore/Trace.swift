@@ -18,8 +18,8 @@ private func b(_ v: Bool) -> String { v ? "1" : "0" }
 
 private func objLine(_ o: WorldObject) -> String {
     "O \(o.objId) \(o.objType.name) \(o.tx),\(o.tz) \(bitsD(o.baseAltitude)) \(bitsD(o.yaw)) \(bitsD(o.yawStep)) "
-        + "\(bitsD(o.rotateTimer)) \(bitsD(o.tacticTimer)) \(bitsD(o.drainTimer)) \(bitsD(o.ditherProgress)) "
-        + "\(b(o.targetLocked)) \(b(o.seeingPlayerTile))\(b(o.seeingPlayerRobot))\(bitsD(o.meanieSourceTreeYaw))"
+        + "\(o.rotateTimer) \(o.tacticTimer) \(o.drainTimer) \(bitsD(o.ditherProgress)) "
+        + "\(b(o.targetLocked)) \(b(o.seeingPlayerTile))\(b(o.seeingPlayerRobot))+\(o.stored)"
 }
 
 public enum Trace {
@@ -172,7 +172,7 @@ public enum Trace {
         out += painter.lines
         painter.lines.removeAll()
 
-        let win = FRect.fromMinSize(Pos2(0, 0), 1024, 1056)
+        let win = FRect.fromMinSize(Pos2(0, 0), windowW, windowH)
         var dt = 1.0 / 60.0
         var shift = false
         var pending: [Ev] = []
@@ -198,6 +198,9 @@ public enum Trace {
                     let m = Pos2(Float(cmd[1])!, Float(cmd[2])!)
                     evs.append(.move(m)); evs.append(.button(m, true)); pending.append(.button(m, false))
                 case "dt": dt = 1.0 / Double(cmd[1])!
+                case "aim":
+                    // The sights put on a tile, or on what stands on it.
+                    if app.sim.sightsVisible { app.sim.aimAtTile(Int(cmd[1])!, Int(cmd[2])!, cmd[3] == "top") }
                 case "win":
                     // The forced win the sim scenarios use: up to the pedestal's height, absorb, transfer.
                     let s = app.sim
@@ -267,9 +270,9 @@ public enum Trace {
             for o in s.objects {
                 let dm = o.ditherMode == .none ? "N" : o.ditherMode == .materialize ? "M" : "A"
                 out.append("  O \(o.objId) \(o.objType.name) \(o.tx),\(o.tz) \(bitsD(o.baseAltitude)) \(bitsD(o.yaw)) \(bitsD(o.pitch)) "
-                    + "\(bitsD(o.yawStep)) \(bitsD(o.rotateTimer)) \(bitsD(o.tacticTimer)) \(bitsD(o.drainTimer)) "
+                    + "\(bitsD(o.yawStep)) \(o.rotateTimer) \(o.tacticTimer) \(o.drainTimer) "
                     + "\(bitsD(o.ditherProgress)) \(dm) \(b(o.targetLocked))\(b(o.seeingPlayerTile))\(b(o.seeingPlayerRobot)) "
-                    + "\(bitsD(o.meanieSourceTreeYaw))")
+                    + "+\(o.stored)")
             }
             for l in draw where l.hasPrefix("SND") || l.hasPrefix("RUMBLE") || l.hasPrefix("FB") { out.append("  \(l)") }
             out.append("  draw \(draw.count) \(hex16(fnvLines(draw)))")

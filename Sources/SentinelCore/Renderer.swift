@@ -1,18 +1,34 @@
-// The two renderers: the BBC Mode 5 picture (256x248 pixels, shown 4x with scanlines) and
-// the Hi-Res polygon view. From RUST/src/renderer.rs (v1.0).
+// The two renderers: the BBC Mode 5 picture (160x200 wide pixels) and the Hi-Res view.
+// Both show the landscape 1024x600 in shape, as the BBC's 25-row screen was, in the middle of
+// the collection's standard 1024x768 screen. Everything is laid out in that screen's points.
 
 import Foundation
 
-public let logicalW = 256
-public let logicalH = 248
-public let viewportW: Float = 1024
-public let viewportH: Float = 992
+public let logicalW = 320
+public let logicalH = 200
+public let frameW: Float = 1024
+public let frameH: Float = 768
+/// The landscape view, and the BBC picture: 1024x600, with 84 above and below.
+public let viewH: Float = 600
+public let viewTop: Float = 84
 public let windowW: Float = 1024
-public let windowH: Float = 1056
+public let windowH: Float = 832
+/// One Mode 5 pixel on that screen.
+let pixW: Float = 6.4, pixH: Float = 3
 
 typealias Palette = (RGB, RGB, RGB, RGB)
 
+private let blue = RGB(0, 0, 255), black = RGB(0, 0, 0), red = RGB(255, 0, 0), green = RGB(0, 255, 0)
+private let yellow = RGB(255, 255, 0), cyan = RGB(0, 255, 255), white = RGB(255, 255, 255)
+
+/// The BBC's colours by the number of enemies: always blue and black, then two more, which
+/// also do for the lettering. (Colours 0, 1, 2 and 3: thesentinel.bbcelite.com, "Colours and palettes".)
 let bbcPalettes: [Palette] = [
+    (blue, black, white, green), (blue, black, yellow, red), (blue, black, cyan, yellow), (blue, black, red, cyan),
+    (blue, black, white, red), (blue, black, yellow, cyan), (blue, black, cyan, red), (blue, black, red, yellow),
+]
+
+let hiresPalettes: [Palette] = [
     (RGB(0, 0, 56), RGB(255, 255, 0), RGB(0, 210, 220), RGB(230, 55, 45)),
     (RGB(8, 8, 16), RGB(40, 245, 60), RGB(240, 220, 30), RGB(45, 110, 250)),
     (RGB(0, 0, 64), RGB(255, 255, 255), RGB(225, 50, 215), RGB(0, 215, 220)),
@@ -47,51 +63,98 @@ public final class SentinelRenderer {
         return hiresMode
     }
 
-    static func palette(_ idx: Int) -> Palette { bbcPalettes[idx % bbcPalettes.count] }
+    /// Hi-Res: sky, then three colours for land and lettering.
+    static func palette(_ idx: Int) -> Palette { hiresPalettes[idx % hiresPalettes.count] }
+
+    /// Classic lettering is in the two colours that are not blue or black.
+    private static func inks(_ idx: Int) -> Palette {
+        let (blue, _, c2, c3) = bbcPalettes[idx % bbcPalettes.count]
+        return (blue, c2, c3, c2)
+    }
 
     @inline(__always) static func c32(_ c: RGB) -> Color32 { Color32(c.r, c.g, c.b) }
 
     @inline(__always) static func mapPt(_ rect: FRect, _ hx: Float, _ hy: Float) -> Pos2 {
-        let s = rect.width / viewportW
+        let s = rect.width / frameW
         return Pos2(rect.left + hx * s, rect.top + hy * s)
     }
 
     static func drawHiresText(_ p: Painter, _ rect: FRect, _ text: String, _ x: Float, _ y: Float, _ col: RGB, _ size: Float, _ align: Align2) {
         if text.isEmpty { return }
-        let s = rect.width / viewportW
+        let s = rect.width / frameW
         p.text(mapPt(rect, x, y), align, text, size * s * 1.15, c32(col))
     }
 
-    static func projectPoint(_ wx: Double, _ wy: Double, _ wz: Double, _ camX: Double, _ camY: Double, _ camZ: Double,
-                             _ sinYaw: Double, _ cosYaw: Double, _ sinPitch: Double, _ cosPitch: Double,
-                             _ cw: Double, _ horizonY: Double, _ fov: Double) -> (Float, Float, Double)? {
-        let dx = wx - camX, dy = wy - camY, dz = wz - camZ
-        let rx = dx * cosYaw - dz * sinYaw
-        let rz = dx * sinYaw + dz * cosYaw
-        let ry = dy * cosPitch - rz * sinPitch
-        let cz = dy * sinPitch + rz * cosPitch
-        if cz < 0.28 { return nil }
-        let invZ = fov / cz
-        return (Float(cw * 0.5 + rx * invZ), Float(horizonY - ry * invZ), cz)
+    /// Where the player's eyes are and which way they look, and the picture they are drawn in.
+    struct Camera {
+        var x: Double, y: Double, z: Double
+        var sinYaw: Double, cosYaw: Double, sinPitch: Double, cosPitch: Double
+        /// Straight ahead on the screen, and the distance the screen is seen from.
+        var cx: Double, cy: Double, focal: Double
+        /// The part of the screen drawn in: left, top, right, bottom.
+        var clip: (Double, Double, Double, Double)
+
+        /// Across, up and away from the eyes.
+        func seen(_ wx: Double, _ wy: Double, _ wz: Double) -> SIMD3<Double> {
+            let dx = wx - x, dy = wy - y, dz = wz - z
+            let rz = dx * sinYaw + dz * cosYaw
+            return SIMD3(dx * cosYaw - dz * sinYaw, dy * cosPitch - rz * sinPitch, dy * sinPitch + rz * cosPitch)
+        }
+
+        /// A polygon on the screen, cut off just in front of the eyes and at the picture's edges.
+        func polygon(_ pts: [SIMD3<Double>]) -> [(Float, Float)] {
+            let near = 0.05
+            var front: [SIMD3<Double>] = []
+            front.reserveCapacity(pts.count + 1)
+            for i in 0 ..< pts.count {
+                let a = pts[i], b = pts[(i + 1) % pts.count]
+                if a.z >= near { front.append(a) }
+                if (a.z >= near) != (b.z >= near) { front.append(a + (b - a) * ((near - a.z) / (b.z - a.z))) }
+            }
+            var poly = front.map { SIMD2(cx + $0.x * focal / $0.z, cy - $0.y * focal / $0.z) }
+            // Eight points outside, so the outline drawn along a cut edge is out of sight.
+            func cut(_ axis: Int, _ limit: Double, _ sign: Double) {
+                if poly.count < 3 { poly = []; return }
+                if poly.allSatisfy({ ($0[axis] - limit) * sign >= 0 }) { return }
+                var out: [SIMD2<Double>] = []
+                for i in 0 ..< poly.count {
+                    let a = poly[i], b = poly[(i + 1) % poly.count]
+                    let da = (a[axis] - limit) * sign, db = (b[axis] - limit) * sign
+                    if da >= 0 { out.append(a) }
+                    if (da >= 0) != (db >= 0) { out.append(a + (b - a) * (da / (da - db))) }
+                }
+                poly = out
+            }
+            cut(0, clip.0 - 8, 1); cut(0, clip.2 + 8, -1); cut(1, clip.1 - 8, 1); cut(1, clip.3 + 8, -1)
+            return poly.count < 3 ? [] : poly.map { (Float($0.x), Float($0.y)) }
+        }
     }
 
-    private func presentBBC(_ p: Painter, _ rect: FRect) { p.bbcImage(rect, fb, scanlines: scanlinesEnabled) }
+    private func presentBBC(_ p: Painter, _ rect: FRect) {
+        let s = rect.width / frameW
+        p.bbcImage(FRect.fromMinSize(Self.mapPt(rect, 0, viewTop), frameW * s, viewH * s), fb, scanlines: scanlinesEnabled)
+    }
+
+    /// A point of the BBC picture's 1024x600 in its own pixels.
+    @inline(__always) private static func pix(_ p: (Float, Float)) -> (Int, Int) {
+        (asI32((p.0 / pixW).rounded(.down)), asI32((p.1 / pixH).rounded(.down)))
+    }
 
     private func drawPoly(_ p: Painter, _ rect: FRect, _ pts: [(Float, Float)], _ fillC: RGB, _ outline: RGB, _ strokeW: Float) {
         if hiresMode {
-            let s = rect.width / viewportW
+            let s = rect.width / frameW
             p.path(pts.map { Self.mapPt(rect, $0.0, $0.1) }, fill: Self.c32(fillC), strokeWidth: fmaxF(strokeW * s, 0.8), stroke: Self.c32(outline))
         } else {
-            fb.drawPolygonFilled(pts.map { (asI32($0.0), asI32($0.1)) }, fillC, outline)
+            fb.drawPolygonFilled(pts.map(Self.pix), fillC, outline)
         }
     }
 
     private func drawPolyOutline(_ p: Painter, _ rect: FRect, _ pts: [(Float, Float)], _ col: RGB, _ strokeW: Float) {
         if hiresMode {
-            let s = rect.width / viewportW
+            let s = rect.width / frameW
             p.path(pts.map { Self.mapPt(rect, $0.0, $0.1) }, fill: .transparent, strokeWidth: fmaxF(strokeW * s, 1.0), stroke: Self.c32(col))
         } else {
-            fb.drawPolygonOutline(pts.map { (asI32($0.0), asI32($0.1)) }, col)
+            fb.drawPolygonOutline(pts.map(Self.pix), col)
         }
     }
 
@@ -103,118 +166,151 @@ public final class SentinelRenderer {
         if !hiresMode { presentBBC(p, rect) }
     }
 
+    /// The BBC's top character row, the energy icons and scanner, above its 24 rows of landscape.
+    private static let bbcHudRows = 8
+
+    /// The view from the player's eyes.
+    func playerCamera(_ sim: SentinelGameplay) -> Camera {
+        let top = Double(hiresMode ? viewTop : Float(Self.bbcHudRows) * pixH)
+        let bottom = Double(hiresMode ? viewTop + viewH : viewH)
+        let pitch = toRadians(sim.cameraPitch)
+        return Camera(x: Double(sim.playerTx) + 0.5, y: sim.playerEyeAltitude(), z: Double(sim.playerTz) + 0.5,
+                      sinYaw: sinAngle(sim.cameraYaw), cosYaw: cosAngle(sim.cameraYaw), sinPitch: sin(pitch), cosPitch: cos(pitch),
+                      cx: Double(frameW) / 2, cy: (top + bottom) / 2, focal: Double(frameW) / 2 / View.halfWidth,
+                      clip: (0, top, Double(frameW), bottom))
+    }
+
     private func render3DScene(_ p: Painter, _ rect: FRect, _ sim: SentinelGameplay) {
-        let hires = hiresMode
-        let cw = hires ? Double(viewportW) : Double(logicalW)
-        let ch = hires ? Double(viewportH) : Double(logicalH)
-        let hudH = hires ? 44.0 : 18.0
-        let centerY = hudH + (ch - hudH) * 0.5
-        let fov = cw * 0.92
-
+        let cam = playerCamera(sim)
         let pal = Self.palette(sim.landscape.paletteIndex)
-        let (sky, col1, col2, col3) = pal
-        if hires { p.rectFilled(rect, 0, Self.c32(sky)) } else { fb.fill(sky) }
+        if hiresMode { p.rectFilled(rect, 0, Self.c32(pal.0)) } else { bbcSky() }
+        drawLand(p, rect, sim.landscape, sim.objects.filter { $0.objId != sim.playerRobotId }, cam,
+                 aimed: sim.sightsVisible ? sim.lastGazeHit : nil)
+        if sim.sightsVisible { drawSights(p, rect, sim, cam, hiresMode ? pal.1 : bbcPalettes[sim.landscape.paletteIndex].2) }
+    }
 
-        let camX = Double(sim.playerTx) + 0.5
-        let camY = sim.playerEyeAltitude()
-        let camZ = Double(sim.playerTz) + 0.5
-        let sinYaw = sinAngle(sim.cameraYaw), cosYaw = cosAngle(sim.cameraYaw)
-        let pitchRad = toRadians(sim.cameraPitch)
-        let sinPitch = sin(pitchRad), cosPitch = cos(pitchRad)
+    /// Blue and black lines by turns.
+    private func bbcSky() {
+        for y in 0 ..< logicalH { fb.fillRect(0, y, logicalW / 2, 1, y & 1 == 0 ? black : blue) }
+    }
 
+    /// The land and everything on it, farthest first.
+    private func drawLand(_ p: Painter, _ rect: FRect, _ land: LandscapeData, _ objects: [WorldObject], _ cam: Camera, aimed: GazeHit?, preview: Bool = false) {
+        // Looking steeply down, the tiles just behind the player are in sight as well.
         var queue: [(Double, TileInfo)] = []
-        let maxDistSq = 24.0 * 24.0
         for tz in 0 ..< gridTiles {
             for tx in 0 ..< gridTiles {
-                let dx = (Double(tx) + 0.5) - camX
-                let dz = (Double(tz) + 0.5) - camZ
-                let fwdZ = dx * sinYaw + dz * cosYaw
-                if fwdZ < -1.0 { continue }
-                let latX = abs(dx * cosYaw - dz * sinYaw)
-                if latX > fwdZ * 1.35 + 2.0 { continue }
-                let distSq = dx * dx + dz * dz
-                if distSq > maxDistSq { continue }
-                queue.append((distSq, sim.landscape.tiles[tz][tx]))
+                let dx = (Double(tx) + 0.5) - cam.x, dz = (Double(tz) + 0.5) - cam.z
+                if dx * cam.sinYaw + dz * cam.cosYaw < -3.0 { continue }
+                queue.append((dx * dx + dz * dz, land.tiles[tz][tx]))
             }
         }
         queue = queue.stableSorted { $0.0 > $1.0 }
-        let hit = sim.lastGazeHit
+        let standing = Dictionary(grouping: objects) { $0.tz * gridTiles + $0.tx }
 
         for (_, tile) in queue {
-            let tx = tile.tx, tz = tile.tz
-            func pp(_ x: Double, _ y: Double, _ z: Double) -> (Float, Float, Double)? {
-                Self.projectPoint(x, y, z, camX, camY, camZ, sinYaw, cosYaw, sinPitch, cosPitch, cw, centerY, fov)
+            let isAimed = aimed.map { $0.hitValid && $0.tx == tile.tx && $0.tz == tile.tz } ?? false
+            if hiresMode {
+                hiresTile(p, rect, tile, cam, Self.palette(land.paletteIndex), isAimed ? aimed : nil)
+            } else {
+                bbcTile(tile, cam, bbcPalettes[land.paletteIndex], outlined: isAimed && aimed!.surfaceVisible)
             }
-            let p00 = pp(Double(tx), Double(tile.c00), Double(tz))
-            let p10 = pp(Double(tx) + 1.0, Double(tile.c10), Double(tz))
-            let p11 = pp(Double(tx) + 1.0, Double(tile.c11), Double(tz) + 1.0)
-            let p01 = pp(Double(tx), Double(tile.c01), Double(tz) + 1.0)
-
-            if let a = p00, let b = p10, let c = p11, let d = p01 {
-                let pts: [(Float, Float)] = [(a.0, a.1), (b.0, b.1), (c.0, c.1), (d.0, d.1)]
-                let fillC: RGB
-                if tile.isFlat {
-                    let checker = (tx + tz) & 1
-                    if hires {
-                        let boost = wrapU8(min(tile.baseAltitude * 4, 45))
-                        let base = checker == 0 ? col3 : col2
-                        fillC = RGB(saturatingAddU8(base.r, boost), saturatingAddU8(base.g, boost), saturatingAddU8(base.b, boost))
-                    } else {
-                        fillC = checker == 0 ? col3 : col2
-                    }
-                } else {
-                    let slopeDx = (tile.c10 + tile.c11) - (tile.c00 + tile.c01)
-                    let slopeDz = (tile.c01 + tile.c11) - (tile.c00 + tile.c10)
-                    if hires {
-                        let shade = clampD(0.62 + 0.08 * Double(slopeDx) - 0.06 * Double(slopeDz), 0.42, 0.88)
-                        fillC = RGB(asU8(Double(col2.r) * shade), asU8(Double(col2.g) * shade), asU8(Double(col2.b) * shade))
-                    } else {
-                        fillC = slopeDx + slopeDz > 0 ? col1 : col2
-                    }
-                }
-                drawPoly(p, rect, pts, fillC, sky, 1.0)
-                if sim.sightsVisible, let h = hit, h.hitValid && h.tx == tx && h.tz == tz {
-                    let hiCol = h.surfaceVisible ? col1 : RGB(255, 80, 80)
-                    drawPolyOutline(p, rect, pts, hiCol, hires ? 2.0 : 1.0)
-                }
-            }
-
-            let tileObjs = sim.objects.filter { $0.objId != sim.playerRobotId && $0.tx == tx && $0.tz == tz }
-                .stableSorted { $0.baseAltitude < $1.baseAltitude }
-            for o in tileObjs {
-                drawWorldObject(p, rect, o, camX, camY, camZ, sinYaw, cosYaw, sinPitch, cosPitch, cw, centerY, fov, pal)
+            for o in (standing[tile.tz * gridTiles + tile.tx] ?? []).stableSorted(by: { $0.baseAltitude < $1.baseAltitude }) {
+                drawWorldObject(p, rect, o, cam, land.paletteIndex, scale: preview && o.objType != .pedestal ? 2 : 1)
             }
         }
-
-        if sim.sightsVisible { drawSights(p, rect, sim, Float(cw), Float(ch), Float(centerY), pal) }
     }
 
-    private func drawWorldObject(_ p: Painter, _ rect: FRect, _ obj: WorldObject, _ camX: Double, _ camY: Double, _ camZ: Double,
-                                 _ sinYaw: Double, _ cosYaw: Double, _ sinPitch: Double, _ cosPitch: Double,
-                                 _ cw: Double, _ centerY: Double, _ fov: Double, _ pal: Palette) {
+    private func hiresTile(_ p: Painter, _ rect: FRect, _ tile: TileInfo, _ cam: Camera, _ pal: Palette, _ aimed: GazeHit?) {
+        let (sky, col1, col2, col3) = pal
+        let tx = tile.tx, tz = tile.tz
+        let pts = cam.polygon([cam.seen(Double(tx), Double(tile.c00), Double(tz)),
+                               cam.seen(Double(tx) + 1.0, Double(tile.c10), Double(tz)),
+                               cam.seen(Double(tx) + 1.0, Double(tile.c11), Double(tz) + 1.0),
+                               cam.seen(Double(tx), Double(tile.c01), Double(tz) + 1.0)])
+        if pts.isEmpty { return }
+        let fillC: RGB
+        if tile.isFlat {
+            let boost = wrapU8(min(tile.baseAltitude * 4, 45))
+            let base = (tx + tz) & 1 == 0 ? col3 : col2
+            fillC = RGB(saturatingAddU8(base.r, boost), saturatingAddU8(base.g, boost), saturatingAddU8(base.b, boost))
+        } else {
+            let slopeDx = (tile.c10 + tile.c11) - (tile.c00 + tile.c01)
+            let slopeDz = (tile.c01 + tile.c11) - (tile.c00 + tile.c10)
+            let shade = clampD(0.62 + 0.08 * Double(slopeDx) - 0.06 * Double(slopeDz), 0.42, 0.88)
+            fillC = RGB(asU8(Double(col2.r) * shade), asU8(Double(col2.g) * shade), asU8(Double(col2.b) * shade))
+        }
+        drawPoly(p, rect, pts, fillC, sky, 1.0)
+        if let a = aimed { drawPolyOutline(p, rect, pts, a.surfaceVisible ? col1 : RGB(255, 80, 80), 2.0) }
+    }
+
+    /// The tile's corners as the player faces it: front left, front right, back right, back left.
+    /// As on the BBC, the direction is taken to the nearest quarter turn.
+    private static func cornersFaced(_ quarter: Int) -> [(Int, Int)] {
+        let round = [(0, 0), (1, 0), (1, 1), (0, 1)]
+        return (0 ..< 4).map { round[($0 + 4 - quarter) & 3] }
+    }
+
+    /// The BBC's tiles (tileShapeColour): flat ones chequered blue and colour 3, slopes black
+    /// towards and away from the player and colour 2 across, with blue edges. A tile that is
+    /// neither is two triangles, split at its odd corner.
+    private func bbcTile(_ tile: TileInfo, _ cam: Camera, _ pal: Palette, outlined: Bool) {
+        let (blue, black, c2, c3) = pal
+        let quarter = cam.sinYaw.magnitude > cam.cosYaw.magnitude ? (cam.sinYaw > 0 ? 1 : 3) : (cam.cosYaw > 0 ? 0 : 2)
+        let heights = [[tile.c00, tile.c10], [tile.c01, tile.c11]]
+        let at = Self.cornersFaced(quarter)
+        let h = at.map { heights[$0.1][$0.0] }
+        let seen = at.enumerated().map { cam.seen(Double(tile.tx + $1.0), Double(h[$0]), Double(tile.tz + $1.1)) }
+        let (s, v, u, t) = (h[0], h[1], h[2], h[3])
+
+        func face(_ corners: [Int], _ fill: RGB, _ edge: RGB) {
+            let pts = cam.polygon(corners.map { seen[$0] })
+            if !pts.isEmpty { fb.drawPolygonFilled(pts.map(Self.pix), fill, edge) }
+        }
+        if tile.isFlat {
+            let c = (tile.tx + tile.tz) & 1 == 0 ? c3 : blue
+            face([0, 1, 2, 3], c, c)
+        } else if s == v, u == t {
+            face([0, 1, 2, 3], black, blue)
+        } else if s == t, u == v {
+            face([0, 1, 2, 3], c2, blue)
+        } else if s == u && (s == v || s == t) {
+            // The front right or back left corner is the odd one out.
+            face([0, 1, 3], v == s ? black : c2, blue)
+            face([1, 2, 3], v == s ? c2 : black, blue)
+        } else if v == t && (v == s || v == u) {
+            // The front left or back right.
+            face([0, 1, 2], v == s ? black : c2, blue)
+            face([0, 2, 3], v == s ? c2 : black, blue)
+        } else {
+            let c = s == t || u == v ? c2 : black
+            face([0, 1, 2], c, blue)
+            face([0, 2, 3], c, blue)
+        }
+        if outlined {
+            let pts = cam.polygon(seen)
+            if !pts.isEmpty { fb.drawPolygonOutline(pts.map(Self.pix), c2) }
+        }
+    }
+
+    private func drawWorldObject(_ p: Painter, _ rect: FRect, _ obj: WorldObject, _ cam: Camera, _ palette: Int, scale: Double = 1) {
         let hires = hiresMode
         let bp = hires ? hiresBlueprint(obj.objType) : bbcBlueprint(obj.objType)
         let cxObj = Double(obj.tx) + 0.5, czObj = Double(obj.tz) + 0.5
-        let wVerts = bp.worldVertices(cxObj, obj.baseAltitude, czObj, obj.yaw)
-        let proj = wVerts.map { Self.projectPoint($0.0, $0.1, $0.2, camX, camY, camZ, sinYaw, cosYaw, sinPitch, cosPitch, cw, centerY, fov) }
-        let (sky, col1, col2, col3) = pal
+        let wVerts = bp.worldVertices(cxObj, obj.baseAltitude, czObj, obj.yaw).map {
+            (cxObj + ($0.0 - cxObj) * scale, obj.baseAltitude + ($0.1 - obj.baseAltitude) * scale, czObj + ($0.2 - czObj) * scale)
+        }
+        let seen = wVerts.map { cam.seen($0.0, $0.1, $0.2) }
+        let (sky, _, _, col3) = Self.palette(palette)
+        let bbc = bbcPalettes[palette % bbcPalettes.count]
         var polyList: [(Double, [(Float, Float)], RGB, RGB)] = []
 
         for poly in bp.polygons {
-            var pts: [(Float, Float)] = []
-            var depthSum = 0.0
-            var valid = true
-            for vi in poly.vertexIndices {
-                if let (sx, sy, cz) = proj[vi] {
-                    pts.append((sx, sy))
-                    depthSum += cz
-                } else {
-                    valid = false
-                    break
-                }
-            }
-            if !valid || pts.count < 3 { continue }
-            let avgDepth = depthSum / Double(pts.count)
+            let corners = poly.vertexIndices.map { seen[$0] }
+            let pts = cam.polygon(corners)
+            if pts.isEmpty { continue }
+            if !hires, Self.turnedAway(pts) { continue }
+            let avgDepth = corners.reduce(0.0) { $0 + $1.z } / Double(corners.count)
 
             let fillC: RGB, edgeC: RGB
             if hires {
@@ -247,14 +343,8 @@ public final class SentinelRenderer {
                     fillC = col3; edgeC = sky
                 }
             } else {
-                var fc: RGB
-                switch poly.colourRole {
-                case 1: fc = col1
-                case 2: fc = col2
-                default: fc = col3
-                }
-                if poly.isFrontFace && obj.targetLocked { fc = col1 }
-                fillC = fc; edgeC = sky
+                fillC = [bbc.0, bbc.1, bbc.2, bbc.3][Int(poly.colourRole)]
+                edgeC = fillC
             }
             polyList.append((avgDepth, pts, fillC, edgeC))
         }
@@ -266,12 +356,21 @@ public final class SentinelRenderer {
         }
     }
 
-    private func drawSights(_ p: Painter, _ rect: FRect, _ sim: SentinelGameplay, _ cw: Float, _ ch: Float, _ centerY: Float, _ pal: Palette) {
-        let sx = cw * 0.5 + Float(sim.sightsX) * (cw * 0.36)
-        let sy = centerY - Float(sim.sightsY) * (ch * 0.34)
-        let col = pal.1
+    /// Whether a side's back is towards the camera: its corners run clockwise seen from outside.
+    private static func turnedAway(_ pts: [(Float, Float)]) -> Bool {
+        var area: Float = 0
+        for i in 0 ..< pts.count {
+            let a = pts[i], b = pts[(i + 1) % pts.count]
+            area += a.0 * b.1 - b.0 * a.1
+        }
+        return area <= 0
+    }
+
+    private func drawSights(_ p: Painter, _ rect: FRect, _ sim: SentinelGameplay, _ cam: Camera, _ col: RGB) {
+        let sx = Float(cam.cx + sim.sightsX * View.gainX * cam.focal)
+        let sy = Float(cam.cy - sim.sightsY * View.gainY * cam.focal)
         if hiresMode {
-            let s = rect.width / viewportW
+            let s = rect.width / frameW
             let arm: Float = 16, gap: Float = 5
             let w = fmaxF(2.0 * s, 1.0)
             let c = Self.c32(col)
@@ -280,186 +379,145 @@ public final class SentinelRenderer {
             p.lineSegment(Self.mapPt(rect, sx, sy - arm), Self.mapPt(rect, sx, sy - gap), w, c)
             p.lineSegment(Self.mapPt(rect, sx, sy + gap), Self.mapPt(rect, sx, sy + arm), w, c)
         } else {
-            let ix = asI32(sx), iy = asI32(sy)
-            fb.drawLine(ix - 5, iy, ix - 2, iy, col)
-            fb.drawLine(ix + 2, iy, ix + 5, iy, col)
-            fb.drawLine(ix, iy - 5, ix, iy - 2, col)
-            fb.drawLine(ix, iy + 2, ix, iy + 5, col)
+            let (ix, iy) = Self.pix((sx, sy))
+            fb.drawLine(ix - 3, iy, ix - 1, iy, col)
+            fb.drawLine(ix + 1, iy, ix + 3, iy, col)
+            fb.drawLine(ix, iy - 6, ix, iy - 2, col)
+            fb.drawLine(ix, iy + 2, ix, iy + 6, col)
         }
     }
 
     private func renderHUD(_ p: Painter, _ rect: FRect, _ sim: SentinelGameplay, _ paused: Bool) {
-        let hires = hiresMode
-        let pal = Self.palette(sim.landscape.paletteIndex)
-        let (_, col1, _, col3) = pal
-        let cw: Float = hires ? viewportW : Float(logicalW)
-        let ch: Float = hires ? viewportH : Float(logicalH)
-        let hudH: Float = hires ? 44 : 16
-
-        if hires {
-            let s = rect.width / viewportW
-            p.rectFilled(FRect.fromMinSize(rect.min, rect.width, hudH * s), 0, .black)
-            p.lineSegment(Self.mapPt(rect, 0, hudH), Self.mapPt(rect, cw, hudH), fmaxF(2.0 * s, 1.0), Self.c32(col1))
-        } else {
-            fb.fillRect(0, 0, logicalW, asI32(hudH), RGB(0, 0, 0))
-            fb.drawLine(0, asI32(hudH), logicalW, asI32(hudH), col1)
-        }
-
-        // 1. Energy icons
-        let (golden, robots, boulders, trees) = sim.energyIcons()
-        var ix: Float = hires ? 10 : 3
-        let iy: Float = hires ? 8 : 2
-        let stepX: Float = hires ? 24 : 9
-        for _ in 0 ..< golden { drawEnergyIcon(p, rect, "golden_robot", ix, iy, pal); ix += stepX }
-        for _ in 0 ..< robots { drawEnergyIcon(p, rect, "robot", ix, iy, pal); ix += stepX }
-        for _ in 0 ..< boulders { drawEnergyIcon(p, rect, "boulder", ix, iy, pal); ix += stepX }
-        for _ in 0 ..< trees { drawEnergyIcon(p, rect, "tree", ix, iy, pal); ix += stepX }
-
-        // 2. Exposure scanner
-        let scanW: Float = hires ? 64 : 22
-        let scanH: Float = hires ? 28 : 11
-        let scanX = cw - scanW - (hires ? 10 : 3)
-        let scanY: Float = hires ? 8 : 2
-        let border = sim.exposureLevel < 2 ? col1 : (hires ? RGB(255, 65, 55) : col3)
-
-        if hires {
-            let s = rect.width / viewportW
-            let sr = FRect.fromMinSize(Self.mapPt(rect, scanX, scanY), scanW * s, scanH * s)
-            p.rectFilled(sr, 0, Color32(10, 10, 16))
-            p.rectStroke(sr, 0, fmaxF(2.0 * s, 1.0), Self.c32(border))
-            if sim.exposureLevel > 0 {
-                let density: Float = sim.exposureLevel == 1 ? 0.38 : 0.65
-                let startY = sim.exposureLevel == 1 ? scanY + scanH * 0.5 : scanY + 2.0
-                var py = startY
-                while py < scanY + scanH - 2.0 {
-                    var px = scanX + 2.0
-                    while px < scanX + scanW - 2.0 {
-                        if nextRand() < density {
-                            let c = nextRand() < 0.6 ? col1 : col3
-                            p.rectFilled(FRect.fromMinSize(Self.mapPt(rect, px, py), 2.0 * s, 2.0 * s), 0, Self.c32(c))
-                        }
-                        px += 2.0
-                    }
-                    py += 2.0
-                }
-            }
-            let (lbl, lcol): (String, RGB) = sim.exposureLevel == 0 ? ("SAFE", RGB(140, 210, 155))
-                : sim.exposureLevel == 1 ? ("EXPOSED", RGB(255, 215, 70)) : ("DRAIN!", RGB(255, 85, 75))
-            Self.drawHiresText(p, rect, lbl, scanX - 8.0, 15.0, lcol, 12.0, .rightTop)
-        } else {
-            fb.fillRect(asI32(scanX), asI32(scanY), asI32(scanW), asI32(scanH), RGB(10, 10, 16))
-            fb.drawRectOutline(asI32(scanX), asI32(scanY), asI32(scanW), asI32(scanH), border)
-            if sim.exposureLevel > 0 {
-                let density: Float = sim.exposureLevel == 1 ? 0.38 : 0.65
-                let startY = sim.exposureLevel == 1 ? asI32(scanY + scanH * 0.5) : asI32(scanY) + 1
-                let endY = asI32(scanY + scanH) - 1
-                let x0 = asI32(scanX) + 1, x1 = asI32(scanX + scanW) - 1
-                if startY < endY && x0 < x1 {
-                    for py in startY ..< endY {
-                        for px in x0 ..< x1 where nextRand() < density {
-                            fb.setAt(px, py, nextRand() < 0.6 ? col1 : col3)
-                        }
-                    }
-                }
-            }
-        }
-
-        // 3. Telemetry
-        let alt = asI32(sim.playerStandingAltitude())
-        if hires {
-            let tag = sim.trainingMode ? "   [TRAINING MODE]" : ""
-            let txt = "LANDSCAPE \(sim.landscape.landscapeStr)   ENERGY \(zeroPad(sim.playerEnergy, 2))   ALT \(alt)   AIM \(aimSensitivityPct)%\(tag)"
-            Self.drawHiresText(p, rect, txt, cw * 0.5, 13.0, col1, 15.0, .centerTop)
-        } else {
-            let base = "L:\(sim.landscape.landscapeStr) E:\(zeroPad(sim.playerEnergy, 2)) A:\(alt)"
-            fb.drawText(sim.trainingMode ? base + " TRAIN" : base, logicalW / 2, 4, col1, 1, true)
-        }
-
-        // 4. Status banner
-        var banner = sim.statusMessage
-        if sim.trainingMode {
-            if banner.isEmpty {
-                banner = hires ? "TRAINING MODE — +5 LIVES & 10% DRAIN (HIGH SCORES DO NOT COUNT)" : "TRAINING MODE (10% DRAIN / NO SAVE)"
-            } else if !banner.uppercased().contains("TRAINING MODE") {
-                banner = "TRAINING MODE: \(banner)"
-            }
-        }
-        if !banner.isEmpty {
-            if hires {
-                let s = rect.width / viewportW
-                let br = FRect.fromMinSize(Self.mapPt(rect, cw * 0.5 - 350.0, ch - 38.0), 700.0 * s, 28.0 * s)
-                p.rectFilled(br, 4, .black)
-                p.rectStroke(br, 4, 1.0 * s, Self.c32(col1))
-                Self.drawHiresText(p, rect, String(banner.prefix(64)), cw * 0.5, ch - 33.0, col1, 14.0, .centerTop)
-            } else {
-                fb.fillRect(0, logicalH - 12, logicalW, 12, RGB(0, 0, 0))
-                fb.drawText(String(banner.prefix(35)), logicalW / 2, logicalH - 10, col1, 1, true)
-            }
-        }
-
+        let index = sim.landscape.paletteIndex
+        let pal = hiresMode ? Self.palette(index) : Self.inks(index)
+        if hiresMode { hiresHUD(p, rect, sim, pal) } else { bbcHUD(sim, pal) }
         if paused { drawPauseOverlay(p, rect, pal) }
     }
 
-    private func drawEnergyIcon(_ p: Painter, _ rect: FRect, _ kind: String, _ x: Float, _ y: Float, _ pal: Palette) {
-        let hires = hiresMode
+    /// The message line: what just happened, and a reminder in training mode.
+    private func banner(_ sim: SentinelGameplay) -> String {
+        guard sim.trainingMode else { return sim.statusMessage }
+        if sim.statusMessage.isEmpty {
+            return hiresMode ? "TRAINING MODE — +5 LIVES & 10% DRAIN (HIGH SCORES DO NOT COUNT)" : "TRAINING MODE (10% DRAIN / NO SAVE)"
+        }
+        return sim.statusMessage.uppercased().contains("TRAINING MODE") ? sim.statusMessage : "TRAINING MODE: \(sim.statusMessage)"
+    }
+
+    /// 0 to 3 are the BBC's colours.
+    private static let bbcIcons: [String: [String]] = [
+        "golden_robot": [".33.", "....", "3333", "3..3", ".33.", ".33."],
+        "robot": [".33.", "....", "0000", "0..0", ".00.", ".00."],
+        "boulder": [".....", ".222.", "22.22", "2...2", "2...2", "....."],
+        "tree": ["..3..", "..3..", ".232.", ".232.", "32323", "..2.."],
+    ]
+
+    /// The energy as the BBC counts it out: golden robots, robots, boulders and trees.
+    private static func iconRow(_ sim: SentinelGameplay) -> [String] {
+        let (golden, robots, boulders, trees) = sim.energyIcons()
+        return [("golden_robot", golden), ("robot", robots), ("boulder", boulders), ("tree", trees)]
+            .flatMap { Array(repeating: $0.0, count: max($0.1, 0)) }
+    }
+
+    /// The BBC's top row, with the numbers between its icons and scanner, and the message line.
+    private func bbcHUD(_ sim: SentinelGameplay, _ pal: Palette) {
         let (_, col1, col2, col3) = pal
-        let s: Float = hires ? 3 : 1
-        let sc = rect.width / viewportW
+        fb.fillRect(0, 0, logicalW / 2, Self.bbcHudRows, RGB(0, 0, 0))
+        for (i, kind) in Self.iconRow(sim).prefix(6).enumerated() {
+            fb.drawShape(Self.bbcIcons[kind]!, 2 + i * 6, 1, bbcPalettes[sim.landscape.paletteIndex])
+        }
+
+        let scanX = 134, scanW = 25, scanH = 7
+        fb.drawRectOutline(scanX, 0, scanW, scanH, sim.exposureLevel < 2 ? col1 : col3)
+        if sim.exposureLevel > 0 {
+            let density: Float = sim.exposureLevel == 1 ? 0.38 : 0.65
+            for py in (sim.exposureLevel == 1 ? 3 : 1) ..< scanH - 1 {
+                for px in scanX + 1 ..< scanX + scanW - 1 where nextRand() < density {
+                    fb.setAt(px, py, nextRand() < 0.6 ? col1 : col3)
+                }
+            }
+        }
+
+        let base = "L:\(sim.landscape.landscapeStr) E:\(zeroPad(sim.playerEnergy, 2)) A:\(asI32(sim.playerStandingAltitude()))"
+        fb.drawText(sim.trainingMode ? base + " TRAIN" : base, logicalW / 2 + 8, 0, col1, 1, true)
+
+        let text = banner(sim)
+        if !text.isEmpty {
+            fb.fillRect(0, logicalH - 11, logicalW / 2, 11, RGB(0, 0, 0))
+            fb.drawText(String(text.prefix(44)), logicalW / 2, logicalH - 9, col1, 1, true)
+        }
+    }
+
+    /// The band above the view holds the energy, the numbers and the scanner; the one below, messages.
+    private func hiresHUD(_ p: Painter, _ rect: FRect, _ sim: SentinelGameplay, _ pal: Palette) {
+        let (_, col1, _, col3) = pal
+        let s = rect.width / frameW
+        func box(_ x: Float, _ y: Float, _ w: Float, _ h: Float) -> FRect { FRect.fromMinSize(Self.mapPt(rect, x, y), w * s, h * s) }
+        let foot = viewTop + viewH
+        p.rectFilled(box(0, 0, frameW, viewTop), 0, .black)
+        p.rectFilled(box(0, foot, frameW, frameH - foot), 0, .black)
+
+        for (i, kind) in Self.iconRow(sim).prefix(9).enumerated() { drawEnergyIcon(p, rect, kind, 16 + Float(i) * 30, 22) }
+
+        let scan = box(898, 26, 110, 32)
+        p.rectFilled(scan, 0, Color32(10, 10, 16))
+        p.rectStroke(scan, 0, fmaxF(2.0 * s, 1.0), Self.c32(sim.exposureLevel < 2 ? col1 : RGB(255, 65, 55)))
+        if sim.exposureLevel > 0 {
+            let density: Float = sim.exposureLevel == 1 ? 0.38 : 0.65
+            var py: Float = sim.exposureLevel == 1 ? 42 : 28
+            while py < 56 {
+                var px: Float = 900
+                while px < 1006 {
+                    if nextRand() < density { p.rectFilled(box(px, py, 2, 2), 0, Self.c32(nextRand() < 0.6 ? col1 : col3)) }
+                    px += 2
+                }
+                py += 2
+            }
+        }
+        let (lbl, lcol): (String, RGB) = sim.exposureLevel == 0 ? ("SAFE", RGB(140, 210, 155))
+            : sim.exposureLevel == 1 ? ("EXPOSED", RGB(255, 215, 70)) : ("DRAIN!", RGB(255, 85, 75))
+        Self.drawHiresText(p, rect, lbl, 888, 34, lcol, 13, .rightTop)
+
+        let tag = sim.trainingMode ? "   TRAINING" : ""
+        let txt = "LANDSCAPE \(sim.landscape.landscapeStr)   ENERGY \(zeroPad(sim.playerEnergy, 2))   HEIGHT \(asI32(sim.playerStandingAltitude()))   AIM \(aimSensitivityPct)%\(tag)"
+        Self.drawHiresText(p, rect, txt, 550, 33, col1, 14, .centerTop)
+        Self.drawHiresText(p, rect, String(banner(sim).prefix(70)), frameW / 2, foot + 32, col1, 16, .centerTop)
+    }
+
+    private func drawEnergyIcon(_ p: Painter, _ rect: FRect, _ kind: String, _ x: Float, _ y: Float) {
+        let s: Float = 4, sc = rect.width / frameW
+        func shape(_ pts: [(Float, Float)], _ c: RGB) { drawPoly(p, rect, pts.map { (x + $0.0 * s, y + $0.1 * s) }, c, c, 0.5) }
+        func block(_ bx: Float, _ by: Float, _ bw: Float, _ bh: Float, _ c: RGB) {
+            p.rectFilled(FRect.fromMinSize(Self.mapPt(rect, x + bx * s, y + by * s), bw * s * sc, bh * s * sc), 0, Self.c32(c))
+        }
         switch kind {
         case "golden_robot":
-            let body = hires ? RGB(250, 208, 68) : col1
-            let visor = hires ? RGB(255, 80, 60) : col3
-            drawPoly(p, rect, [(x + 3 * s, y), (x + 6 * s, y + 3 * s), (x + 4 * s, y + 10 * s), (x + 2 * s, y + 10 * s), (x, y + 3 * s)], body, body, 0.5)
-            if hires {
-                p.rectFilled(FRect.fromMinSize(Self.mapPt(rect, x + 2 * s, y + 2 * s), 2 * s * sc, 2 * s * sc), 0, Self.c32(visor))
-            } else {
-                fb.fillRect(asI32(x) + 2, asI32(y) + 2, 2, 2, visor)
-            }
+            shape([(3, 0), (6, 3), (4, 10), (2, 10), (0, 3)], RGB(250, 208, 68))
+            block(2, 2, 2, 2, RGB(255, 80, 60))
         case "robot":
-            let body = hires ? RGB(192, 206, 224) : col3
-            let visor = hires ? RGB(40, 225, 255) : col1
-            drawPoly(p, rect, [(x + 3 * s, y + 1 * s), (x + 6 * s, y + 4 * s), (x + 4 * s, y + 10 * s), (x + 2 * s, y + 10 * s), (x, y + 4 * s)], body, body, 0.5)
-            if hires {
-                p.rectFilled(FRect.fromMinSize(Self.mapPt(rect, x + 2 * s, y + 3 * s), 2 * s * sc, 2 * s * sc), 0, Self.c32(visor))
-            }
+            shape([(3, 1), (6, 4), (4, 10), (2, 10), (0, 4)], RGB(192, 206, 224))
+            block(2, 3, 2, 2, RGB(40, 225, 255))
         case "boulder":
-            let rock = hires ? RGB(166, 128, 90) : col2
-            let top = hires ? RGB(208, 172, 130) : col1
-            if hires {
-                p.rectFilled(FRect.fromMinSize(Self.mapPt(rect, x, y + 4 * s), 6 * s * sc, 6 * s * sc), 0, Self.c32(rock))
-                p.lineSegment(Self.mapPt(rect, x, y + 4 * s), Self.mapPt(rect, x + 6 * s, y + 4 * s), s * sc, Self.c32(top))
-            } else {
-                fb.fillRect(asI32(x), asI32(y) + 4, 6, 6, rock)
-                fb.drawLine(asI32(x), asI32(y) + 4, asI32(x) + 6, asI32(y) + 4, top)
-            }
-        case "tree":
-            let leaf = hires ? RGB(56, 178, 68) : col2
-            let trunk = hires ? RGB(124, 78, 40) : col3
-            drawPoly(p, rect, [(x + 3 * s, y + 1 * s), (x + 6 * s, y + 7 * s), (x, y + 7 * s)], leaf, leaf, 0.5)
-            if hires {
-                p.rectFilled(FRect.fromMinSize(Self.mapPt(rect, x + 2 * s, y + 7 * s), 2 * s * sc, 3 * s * sc), 0, Self.c32(trunk))
-            } else {
-                fb.fillRect(asI32(x) + 2, asI32(y) + 7, 2, 3, trunk)
-            }
+            block(0, 4, 6, 6, RGB(166, 128, 90))
+            block(0, 3.5, 6, 1, RGB(208, 172, 130))
         default:
-            break
+            shape([(3, 1), (6, 7), (0, 7)], RGB(56, 178, 68))
+            block(2, 7, 2, 3, RGB(124, 78, 40))
         }
     }
 
     private func drawPauseOverlay(_ p: Painter, _ rect: FRect, _ pal: Palette) {
         let (_, col1, _, col3) = pal
         if hiresMode {
-            let s = rect.width / viewportW
-            let pr = FRect.fromMinSize(Self.mapPt(rect, (viewportW - 340.0) * 0.5, (viewportH - 90.0) * 0.5), 340.0 * s, 90.0 * s)
+            let s = rect.width / frameW
+            let pr = FRect.fromMinSize(Self.mapPt(rect, (frameW - 340.0) * 0.5, (frameH - 90.0) * 0.5), 340.0 * s, 90.0 * s)
             p.rectFilled(pr, 0, .black)
             p.rectStroke(pr, 0, 2.0 * s, Self.c32(col1))
-            Self.drawHiresText(p, rect, "GAME PAUSED", viewportW * 0.5, (viewportH - 90.0) * 0.5 + 20.0, col1, 20.0, .centerTop)
-            Self.drawHiresText(p, rect, "PRESS P OR SPACE TO RESUME", viewportW * 0.5, (viewportH - 90.0) * 0.5 + 52.0, col3, 14.0, .centerTop)
+            Self.drawHiresText(p, rect, "GAME PAUSED", frameW * 0.5, (frameH - 90.0) * 0.5 + 20.0, col1, 20.0, .centerTop)
+            Self.drawHiresText(p, rect, "PRESS P OR SPACE TO RESUME", frameW * 0.5, (frameH - 90.0) * 0.5 + 52.0, col3, 14.0, .centerTop)
         } else {
-            let x = (logicalW - 136) / 2
             let y = (logicalH - 36) / 2
-            fb.fillRect(x, y, 136, 36, RGB(0, 0, 0))
-            fb.drawRectOutline(x, y, 136, 36, col1)
+            fb.fillRect(45, y, 70, 36, RGB(0, 0, 0))
+            fb.drawRectOutline(45, y, 70, 36, col1)
             fb.drawText("GAME PAUSED", logicalW / 2, y + 8, col1, 1, true)
             fb.drawText("PRESS P TO RESUME", logicalW / 2, y + 22, col3, 1, true)
         }
@@ -470,95 +528,90 @@ public final class SentinelRenderer {
     public func renderTitleScreen(_ p: Painter, _ rect: FRect, selectedLandscape: Int, secretCode: String, turntableYaw: Double,
                                   highLandscape: Int, conqueredCount: Int, controllerName: String) {
         let hires = hiresMode
-        let pal = Self.palette(0)
-        let (_, col1, col2, col3) = pal
-        let cw = hires ? Double(viewportW) : Double(logicalW)
-        let ch = hires ? Double(viewportH) : Double(logicalH)
-        if hires { p.rectFilled(rect, 0, .black) } else { fb.fill(RGB(0, 0, 0)) }
-
-        let ped = WorldObject(1, .pedestal, 0, 0, 0.0, turntableYaw)
-        let sent = WorldObject(2, .sentinel, 0, 0, 0.50, turntableYaw)
-        let centerY = ch * 0.40
-        let fov = cw * 0.64
-        drawWorldObject(p, rect, ped, 0.5, 1.00, -4.15, 0.0, 1.0, -0.05, 0.9987, cw, centerY, fov, pal)
-        drawWorldObject(p, rect, sent, 0.5, 1.00, -4.15, 0.0, 1.0, -0.05, 0.9987, cw, centerY, fov, pal)
+        let (_, col1, col2, col3) = Self.palette(0)
+        // The figure on its tower: in the middle in Hi-Res, on the right on the BBC.
+        let ped = WorldObject(1, .pedestal, 0, 0, 0.0, 128 + (hires ? turntableYaw : 0))
+        let sent = WorldObject(2, .sentinel, 0, 0, pedestalHeight, 128 + (hires ? turntableYaw : 16 * sinAngle(turntableYaw)))
+        let cam = Camera(x: 0.5, y: 1.6, z: -5.2, sinYaw: 0, cosYaw: 1, sinPitch: -0.05, cosPitch: 0.9987,
+                         cx: hires ? 512 : 880, cy: hires ? 326 : 170, focal: hires ? 700 : 950,
+                         clip: (0, 0, Double(frameW), Double(hires ? frameH : viewH)))
+        if hires { p.rectFilled(rect, 0, .black) } else { fb.fill(blue) }
+        drawWorldObject(p, rect, ped, cam, 7)
+        drawWorldObject(p, rect, sent, cam, 7)
 
         let land = zeroPad(selectedLandscape, 4)
         if hires {
-            Self.drawHiresText(p, rect, "ACORNSOFT / FIREBIRD (1986)", viewportW * 0.5, 22.0, col2, 16.0, .centerTop)
-            Self.drawHiresText(p, rect, "T H E   S E N T I N E L", viewportW * 0.5, 50.0, col1, 36.0, .centerTop)
-            Self.drawHiresText(p, rect, "BY GEOFF CRAMMOND — BBC MICRO MODEL B EDITION", viewportW * 0.5, 98.0, col3, 15.0, .centerTop)
+            Self.drawHiresText(p, rect, "ACORNSOFT / FIREBIRD (1986)", frameW * 0.5, 22.0, col2, 16.0, .centerTop)
+            Self.drawHiresText(p, rect, "T H E   S E N T I N E L", frameW * 0.5, 50.0, col1, 36.0, .centerTop)
+            Self.drawHiresText(p, rect, "BY GEOFF CRAMMOND — BBC MICRO MODEL B EDITION", frameW * 0.5, 98.0, col3, 15.0, .centerTop)
             let modeTag = trainingMode ? "   |   TRAINING MODE ON (F11)" : ""
-            Self.drawHiresText(p, rect, "CURRENT LANDSCAPE: \(land)   SECRET CODE: \(secretCode)\(modeTag)", viewportW * 0.5, viewportH - 210.0, col1, 18.0, .centerTop)
+            Self.drawHiresText(p, rect, "CURRENT LANDSCAPE: \(land)   SECRET CODE: \(secretCode)\(modeTag)", frameW * 0.5, frameH - 210.0, col1, 18.0, .centerTop)
             Self.drawHiresText(p, rect, "HIGHEST LANDSCAPE: \(zeroPad(highLandscape, 4))   CONQUERED: \(conqueredCount)   AIM SENSITIVITY: \(aimSensitivityPct)% (-/+)",
-                               viewportW * 0.5, viewportH - 176.0, col2, 15.0, .centerTop)
+                               frameW * 0.5, frameH - 176.0, col2, 15.0, .centerTop)
             let lines = [
                 "SPACE / RETURN : LAUNCH LANDSCAPE      F2 / C : ENTER LANDSCAPE & SECRET CODE",
                 "S/D/L/, : PAN & AIM   -/+ : AIM SENS   SHIFT : FINE AIM   A : ABSORB   T/B/R : CREATE",
                 "Q : TRANSFER   H : HYPERSPACE   U : U-TURN   F3 : EXP LAB   PAD: \(controllerName)",
             ]
             for (i, line) in lines.enumerated() {
-                Self.drawHiresText(p, rect, line, viewportW * 0.5, viewportH - 126.0 + Float(i) * 28.0, RGB(235, 235, 235), 14.0, .centerTop)
+                Self.drawHiresText(p, rect, line, frameW * 0.5, frameH - 126.0 + Float(i) * 28.0, RGB(235, 235, 235), 14.0, .centerTop)
             }
         } else {
-            fb.drawText("ACORNSOFT / FIREBIRD 1986", logicalW / 2, 6, col2, 1, true)
-            fb.drawText("THE SENTINEL", logicalW / 2, 18, col1, 2, true)
-            fb.drawText("BY GEOFF CRAMMOND", logicalW / 2, 38, col3, 1, true)
-            let top = trainingMode ? "TRAINING MODE  L:\(land)  \(secretCode)" : "LANDSCAPE \(land)  CODE \(secretCode)"
-            fb.drawText(top, logicalW / 2, logicalH - 72, col1, 1, true)
-            fb.drawText("BEST:\(zeroPad(highLandscape, 4)) AIM:\(aimSensitivityPct)% PAD:\(String(controllerName.prefix(7)))", logicalW / 2, logicalH - 58, col2, 1, true)
-            fb.drawText("SPACE:START  F2/C:CODE  -/+:SENS", logicalW / 2, logicalH - 40, col3, 1, true)
-            fb.drawText("S/D/L/,:PAN  A:ABSORB  T/B/R:MAKE", logicalW / 2, logicalH - 27, col1, 1, true)
-            fb.drawText("Q:TRANSFER  H:HYPERSPACE  U:TURN", logicalW / 2, logicalH - 14, col2, 1, true)
+            fb.drawText("ACORNSOFT / FIREBIRD 1986", 12, 6, yellow, 1, false)
+            for (i, word) in ["THE", "SENTINEL"].enumerated() {
+                let y = 24 + i * 38
+                for d in [4, 3, 2, 1] { fb.drawText(word, 12 + d, y + d, d == 4 ? black : red, 4, false) }
+                fb.drawText(word, 12, y, yellow, 4, false)
+            }
+            fb.drawText("BY GEOFF CRAMMOND", 12, 104, yellow, 1, false)
+            fb.fillRect(0, 124, logicalW / 2, logicalH - 124, black)
+            let top = trainingMode ? "TRAINING MODE  LANDSCAPE \(land)  \(secretCode)" : "LANDSCAPE \(land)   CODE \(secretCode)"
+            fb.drawText(top, logicalW / 2, 131, yellow, 1, true)
+            fb.drawText("BEST:\(zeroPad(highLandscape, 4))  AIM:\(aimSensitivityPct)%  PAD:\(String(controllerName.prefix(12)))", logicalW / 2, 143, red, 1, true)
+            fb.drawText("SPACE:START   F2/C:CODE   -/+:AIM SPEED", logicalW / 2, 160, yellow, 1, true)
+            fb.drawText("S/D/L/,:PAN   A:ABSORB   T/B/R:MAKE", logicalW / 2, 172, yellow, 1, true)
+            fb.drawText("Q:TRANSFER   H:HYPERSPACE   U:TURN", logicalW / 2, 184, yellow, 1, true)
             presentBBC(p, rect)
         }
     }
 
     public func renderPreviewScreen(_ p: Painter, _ rect: FRect, _ sim: SentinelGameplay) {
         let hires = hiresMode
-        let pal = Self.palette(sim.landscape.paletteIndex)
-        let (_, col1, col2, col3) = pal
-        let cw: Float = hires ? viewportW : Float(logicalW)
-        let ch: Float = hires ? viewportH : Float(logicalH)
-        if hires { p.rectFilled(rect, 0, .black) } else { fb.fill(RGB(0, 0, 0)) }
-
-        let scaleX = cw * 0.0138, scaleZ = ch * 0.0072, altScale = ch * 0.020
-        let originX = cw * 0.5, originY = ch * 0.25
-        func iso(_ gx: Int, _ gz: Int, _ alt: Float) -> (Float, Float) {
-            (originX + Float(gx - gz) * scaleX, originY + Float(gx + gz) * scaleZ - (alt - 1.0) * altScale)
-        }
-        for tz in 0 ..< gridTiles {
-            for tx in 0 ..< gridTiles {
-                let t = sim.landscape.tiles[tz][tx]
-                let pts = [iso(tx, tz, Float(t.c00)), iso(tx + 1, tz, Float(t.c10)), iso(tx + 1, tz + 1, Float(t.c11)), iso(tx, tz + 1, Float(t.c01))]
-                let fillC: RGB
-                if t.isFlat { fillC = ((tx + tz) & 1) == 0 ? col3 : col2 }
-                else if t.c10 + t.c11 > t.c00 + t.c01 { fillC = col1 }
-                else { fillC = col2 }
-                drawPoly(p, rect, pts, fillC, RGB(0, 0, 0), 1.0)
+        let (_, col1, col2, col3) = hires ? Self.palette(sim.landscape.paletteIndex) : Self.inks(sim.landscape.paletteIndex)
+        if hires { p.rectFilled(rect, 0, .black) } else { fb.fill(black) }
+        var stars = SeedLFSR(sim.landscape.landscapeNum)
+        for _ in 0 ..< 120 {
+            let x = stars.next() * 4 + stars.next() & 3, y = stars.next() * 3 + stars.next() & 3
+            if hires {
+                p.circleFilled(Self.mapPt(rect, Float(x), Float(y)), 1.2 * rect.width / frameW, Color32(210, 215, 235))
+            } else {
+                fb.setAt(x * 5 / 32, y / 3, col1)
             }
         }
 
-        let (stx, stz) = sim.landscape.sentinelTile
-        let sAlt = Float(sim.landscape.tiles[stz][stx].baseAltitude)
-        let sp = iso(stx, stz, sAlt + 2.0)
-        if hires {
-            let s = rect.width / viewportW
-            p.circleFilled(Self.mapPt(rect, sp.0, sp.1), 6.0 * s, Self.c32(col1))
-        } else {
-            fb.drawCircleFilled(asI32(sp.0), asI32(sp.1), 2, col1)
+        // The BBC's viewpoint: 62 tiles in front, 33 up, its pitch angle -22. The enemies, twice
+        // their size, face it.
+        let pitch = (-22.0 + View.middlePitch) / 128.0 * Double.pi
+        let cam = Camera(x: 15.5, y: 33, z: -61.5, sinYaw: 0, cosYaw: 1, sinPitch: sin(pitch), cosPitch: cos(pitch),
+                         cx: Double(frameW) / 2, cy: hires ? 384 : 300, focal: Double(frameW) / 2 / View.halfWidth,
+                         clip: (0, 0, Double(frameW), Double(hires ? frameH : viewH)))
+        let onShow = sim.landscape.initialObjects.filter { [.sentinel, .sentry, .pedestal].contains($0.objType) }.map {
+            var o = $0
+            o.yaw = 128
+            return o
         }
+        drawLand(p, rect, sim.landscape, onShow, cam, aimed: nil, preview: true)
 
-        let enemies = sim.landscape.enemyCount > 1 ? "THE SENTINEL + \(sim.landscape.enemyCount - 1) SENTRIES" : "THE SENTINEL ONLY (NO SENTRIES)"
+        let enemies = sim.landscape.enemyCount > 1 ? "THE SENTINEL + \(sim.landscape.enemyCount - 1) SENTR\(sim.landscape.enemyCount == 2 ? "Y" : "IES")" : "THE SENTINEL ONLY (NO SENTRIES)"
         if hires {
-            Self.drawHiresText(p, rect, "LANDSCAPE \(sim.landscape.landscapeStr)", cw * 0.5, 28.0, col1, 28.0, .centerTop)
-            Self.drawHiresText(p, rect, "SECRET CODE: \(sim.landscape.secretCode)   |   \(enemies)", cw * 0.5, 68.0, col2, 16.0, .centerTop)
-            Self.drawHiresText(p, rect, "PRESS SPACE OR RETURN TO ENTER LANDSCAPE", cw * 0.5, ch - 46.0, col1, 18.0, .centerTop)
+            Self.drawHiresText(p, rect, "LANDSCAPE \(sim.landscape.landscapeStr)", frameW * 0.5, 28.0, col1, 28.0, .centerTop)
+            Self.drawHiresText(p, rect, "SECRET CODE: \(sim.landscape.secretCode)   |   \(enemies)", frameW * 0.5, 68.0, col2, 16.0, .centerTop)
+            Self.drawHiresText(p, rect, "PRESS SPACE OR RETURN TO ENTER LANDSCAPE", frameW * 0.5, frameH - 46.0, col1, 18.0, .centerTop)
         } else {
-            fb.drawText("LANDSCAPE \(sim.landscape.landscapeStr)", logicalW / 2, 8, col1, 2, true)
-            fb.drawText("SECRET CODE \(sim.landscape.secretCode)", logicalW / 2, 28, col2, 1, true)
-            fb.drawText(String(enemies.prefix(35)), logicalW / 2, 40, col3, 1, true)
-            fb.drawText("PRESS SPACE TO ENTER LANDSCAPE", logicalW / 2, logicalH - 16, col1, 1, true)
+            fb.drawText("LANDSCAPE \(sim.landscape.landscapeStr)", logicalW / 2, 4, col1, 2, true)
+            fb.drawText("SECRET CODE \(sim.landscape.secretCode)", logicalW / 2, 23, col2, 1, true)
+            fb.drawText(String(enemies.prefix(44)), logicalW / 2, 33, col3, 1, true)
+            fb.drawText("PRESS SPACE TO ENTER LANDSCAPE", logicalW / 2, logicalH - 11, col1, 1, true)
             presentBBC(p, rect)
         }
     }
@@ -566,7 +619,7 @@ public final class SentinelRenderer {
     public func renderSecretCodeScreen(_ p: Painter, _ rect: FRect, landscapeInput: String, codeInput: String, editingField: Int,
                                        errorMsg: String, hintCode: String) {
         let hires = hiresMode
-        let (_, col1, col2, col3) = Self.palette(2)
+        let (_, col1, col2, col3) = hires ? Self.palette(2) : Self.inks(7)
         if hires { p.rectFilled(rect, 0, .black) } else { fb.fill(RGB(0, 0, 0)) }
 
         let landPadded = padRight(landscapeInput, 4, "_")
@@ -576,21 +629,21 @@ public final class SentinelRenderer {
         let cCode = editingField == 1 ? col1 : col2
 
         if hires {
-            Self.drawHiresText(p, rect, "LANDSCAPE ACCESS & SECRET CODE", viewportW * 0.5, 70.0, col1, 28.0, .centerTop)
-            Self.drawHiresText(p, rect, "LANDSCAPE NUMBER (0000-9999):   [ \(landPadded) ]", viewportW * 0.5, 180.0, cLand, 22.0, .centerTop)
-            Self.drawHiresText(p, rect, "8-DIGIT BCD SECRET CODE:        [ \(codePadded) ]", viewportW * 0.5, 240.0, cCode, 22.0, .centerTop)
-            Self.drawHiresText(p, rect, "VALID CODE FOR LANDSCAPE \(zfill): \(hintCode)  (PRESS TAB TO AUTO-FILL)", viewportW * 0.5, 330.0, col3, 15.0, .centerTop)
+            Self.drawHiresText(p, rect, "LANDSCAPE ACCESS & SECRET CODE", frameW * 0.5, 70.0, col1, 28.0, .centerTop)
+            Self.drawHiresText(p, rect, "LANDSCAPE NUMBER (0000-9999):   [ \(landPadded) ]", frameW * 0.5, 180.0, cLand, 22.0, .centerTop)
+            Self.drawHiresText(p, rect, "8-DIGIT BCD SECRET CODE:        [ \(codePadded) ]", frameW * 0.5, 240.0, cCode, 22.0, .centerTop)
+            Self.drawHiresText(p, rect, "VALID CODE FOR LANDSCAPE \(zfill): \(hintCode)  (PRESS TAB TO AUTO-FILL)", frameW * 0.5, 330.0, col3, 15.0, .centerTop)
             if !errorMsg.isEmpty {
-                Self.drawHiresText(p, rect, errorMsg, viewportW * 0.5, 390.0, RGB(255, 80, 80), 18.0, .centerTop)
+                Self.drawHiresText(p, rect, errorMsg, frameW * 0.5, 390.0, RGB(255, 80, 80), 18.0, .centerTop)
             }
-            Self.drawHiresText(p, rect, "TYPE DIGITS 0-9   |   RETURN : CONFIRM   |   ESC : BACK TO TITLE", viewportW * 0.5, viewportH - 80.0, col2, 15.0, .centerTop)
+            Self.drawHiresText(p, rect, "TYPE DIGITS 0-9   |   RETURN : CONFIRM   |   ESC : BACK TO TITLE", frameW * 0.5, frameH - 80.0, col2, 15.0, .centerTop)
         } else {
-            fb.drawText("SECRET CODE ENTRY", logicalW / 2, 24, col1, 2, true)
-            fb.drawText("LANDSCAPE (0000-9999): [\(landPadded)]", logicalW / 2, 72, cLand, 1, true)
-            fb.drawText("SECRET CODE (8 DIGITS): [\(codePadded)]", logicalW / 2, 96, cCode, 1, true)
-            fb.drawText("CODE FOR \(zfill): \(hintCode)", logicalW / 2, 132, col3, 1, true)
-            fb.drawText("PRESS TAB TO AUTO-FILL CODE", logicalW / 2, 146, col2, 1, true)
-            if !errorMsg.isEmpty { fb.drawText(String(errorMsg.prefix(35)), logicalW / 2, 174, col3, 1, true) }
+            fb.drawText("SECRET CODE ENTRY", logicalW / 2, 16, col1, 2, true)
+            fb.drawText("LANDSCAPE (0000-9999): [\(landPadded)]", logicalW / 2, 54, cLand, 1, true)
+            fb.drawText("SECRET CODE (8 DIGITS): [\(codePadded)]", logicalW / 2, 74, cCode, 1, true)
+            fb.drawText("CODE FOR \(zfill): \(hintCode)", logicalW / 2, 104, col3, 1, true)
+            fb.drawText("PRESS TAB TO AUTO-FILL CODE", logicalW / 2, 118, col2, 1, true)
+            if !errorMsg.isEmpty { fb.drawText(String(errorMsg.prefix(44)), logicalW / 2, 146, col3, 1, true) }
             fb.drawText("0-9:TYPE  RET:ACCEPT  ESC:BACK", logicalW / 2, logicalH - 20, col1, 1, true)
             presentBBC(p, rect)
         }
@@ -598,40 +651,40 @@ public final class SentinelRenderer {
 
     public func renderVictoryOrGameOver(_ p: Painter, _ rect: FRect, _ sim: SentinelGameplay) {
         let hires = hiresMode
-        let (_, col1, col2, col3) = Self.palette(sim.landscape.paletteIndex)
+        let (_, col1, col2, col3) = hires ? Self.palette(sim.landscape.paletteIndex) : Self.inks(sim.landscape.paletteIndex)
         if hires { p.rectFilled(rect, 0, .black) } else { fb.fill(RGB(0, 0, 0)) }
 
         if sim.levelWon {
             let next = zeroPad(sim.nextLandscapeNum, 4)
             if hires {
-                Self.drawHiresText(p, rect, "LANDSCAPE \(sim.landscape.landscapeStr) CONQUERED!", viewportW * 0.5, 110.0, col1, 32.0, .centerTop)
-                Self.drawHiresText(p, rect, "REMAINING ENERGY BONUS: +\(sim.playerEnergy) LANDSCAPES", viewportW * 0.5, 180.0, col2, 20.0, .centerTop)
-                Self.drawHiresText(p, rect, "NEXT LANDSCAPE: \(next)", viewportW * 0.5, 260.0, col3, 26.0, .centerTop)
-                Self.drawHiresText(p, rect, "SECRET CODE: \(sim.nextSecretCode)", viewportW * 0.5, 320.0, col1, 30.0, .centerTop)
+                Self.drawHiresText(p, rect, "LANDSCAPE \(sim.landscape.landscapeStr) CONQUERED!", frameW * 0.5, 110.0, col1, 32.0, .centerTop)
+                Self.drawHiresText(p, rect, "REMAINING ENERGY BONUS: +\(sim.playerEnergy) LANDSCAPES", frameW * 0.5, 180.0, col2, 20.0, .centerTop)
+                Self.drawHiresText(p, rect, "NEXT LANDSCAPE: \(next)", frameW * 0.5, 260.0, col3, 26.0, .centerTop)
+                Self.drawHiresText(p, rect, "SECRET CODE: \(sim.nextSecretCode)", frameW * 0.5, 320.0, col1, 30.0, .centerTop)
                 if sim.usedTrainingOnLevel || sim.trainingMode {
-                    Self.drawHiresText(p, rect, "TRAINING MODE — HIGH SCORE NOT RECORDED", viewportW * 0.5, 385.0, col3, 18.0, .centerTop)
+                    Self.drawHiresText(p, rect, "TRAINING MODE — HIGH SCORE NOT RECORDED", frameW * 0.5, 385.0, col3, 18.0, .centerTop)
                 }
-                Self.drawHiresText(p, rect, "PRESS SPACE OR RETURN TO ADVANCE TO NEXT LANDSCAPE", viewportW * 0.5, viewportH - 90.0, col2, 16.0, .centerTop)
+                Self.drawHiresText(p, rect, "PRESS SPACE OR RETURN TO ADVANCE TO NEXT LANDSCAPE", frameW * 0.5, frameH - 90.0, col2, 16.0, .centerTop)
             } else {
-                fb.drawText("LANDSCAPE \(sim.landscape.landscapeStr) WON!", logicalW / 2, 36, col1, 2, true)
-                fb.drawText("ENERGY SKIP: +\(sim.playerEnergy) LEVELS", logicalW / 2, 78, col2, 1, true)
-                fb.drawText("NEXT: \(next)", logicalW / 2, 108, col3, 2, true)
-                fb.drawText("SECRET CODE:", logicalW / 2, 144, col2, 1, true)
-                fb.drawText(sim.nextSecretCode, logicalW / 2, 162, col1, 2, true)
+                fb.drawText("LANDSCAPE \(sim.landscape.landscapeStr) WON!", logicalW / 2, 24, col1, 2, true)
+                fb.drawText("ENERGY SKIP: +\(sim.playerEnergy) LEVELS", logicalW / 2, 56, col2, 1, true)
+                fb.drawText("NEXT: \(next)", logicalW / 2, 78, col3, 2, true)
+                fb.drawText("SECRET CODE:", logicalW / 2, 112, col2, 1, true)
+                fb.drawText(sim.nextSecretCode, logicalW / 2, 126, col1, 2, true)
                 if sim.usedTrainingOnLevel || sim.trainingMode {
-                    fb.drawText("TRAINING MODE - NO HIGH SCORE", logicalW / 2, 196, col3, 1, true)
+                    fb.drawText("TRAINING MODE - NO HIGH SCORE", logicalW / 2, 156, col3, 1, true)
                 }
                 fb.drawText("PRESS SPACE FOR NEXT LEVEL", logicalW / 2, logicalH - 22, col1, 1, true)
             }
         } else if hires {
-            Self.drawHiresText(p, rect, "Y O U   H A V E   B E E N   A B S O R B E D", viewportW * 0.5, 140.0, col3, 28.0, .centerTop)
-            Self.drawHiresText(p, rect, sim.gameOverReason, viewportW * 0.5, 220.0, col1, 18.0, .centerTop)
-            Self.drawHiresText(p, rect, "LANDSCAPE \(sim.landscape.landscapeStr) SECRET CODE: \(sim.landscape.secretCode)", viewportW * 0.5, 280.0, col2, 18.0, .centerTop)
-            Self.drawHiresText(p, rect, "PRESS SPACE TO RETRY LANDSCAPE   |   ESC FOR TITLE", viewportW * 0.5, viewportH - 90.0, col1, 16.0, .centerTop)
+            Self.drawHiresText(p, rect, "Y O U   H A V E   B E E N   A B S O R B E D", frameW * 0.5, 140.0, col3, 28.0, .centerTop)
+            Self.drawHiresText(p, rect, sim.gameOverReason, frameW * 0.5, 220.0, col1, 18.0, .centerTop)
+            Self.drawHiresText(p, rect, "LANDSCAPE \(sim.landscape.landscapeStr) SECRET CODE: \(sim.landscape.secretCode)", frameW * 0.5, 280.0, col2, 18.0, .centerTop)
+            Self.drawHiresText(p, rect, "PRESS SPACE TO RETRY LANDSCAPE   |   ESC FOR TITLE", frameW * 0.5, frameH - 90.0, col1, 16.0, .centerTop)
         } else {
-            fb.drawText("ABSORBED!", logicalW / 2, 46, col3, 2, true)
-            fb.drawText(String(sim.gameOverReason.prefix(35)), logicalW / 2, 92, col1, 1, true)
-            fb.drawText("CODE FOR \(sim.landscape.landscapeStr): \(sim.landscape.secretCode)", logicalW / 2, 124, col2, 1, true)
+            fb.drawText("ABSORBED!", logicalW / 2, 36, col3, 2, true)
+            fb.drawText(String(sim.gameOverReason.prefix(44)), logicalW / 2, 76, col1, 1, true)
+            fb.drawText("CODE FOR \(sim.landscape.landscapeStr): \(sim.landscape.secretCode)", logicalW / 2, 104, col2, 1, true)
             fb.drawText("SPACE:RETRY   ESC:TITLE", logicalW / 2, logicalH - 22, col1, 1, true)
         }
         if !hires { presentBBC(p, rect) }
@@ -645,9 +698,9 @@ public final class SentinelRenderer {
         p.rectFilled(rect, 0, Color32(10, 14, 22))
         let pal = Self.palette(sim.landscape.paletteIndex)
         let (_, col1, col2, _) = pal
-        let s = rect.width / viewportW
+        let s = rect.width / frameW
 
-        Self.drawHiresText(p, rect, "6502 ALGORITHM EXPERIMENT LAB — CRAMMOND'S SENTINEL ENGINE", viewportW * 0.5, 20.0, col1, 22.0, .centerTop)
+        Self.drawHiresText(p, rect, "6502 ALGORITHM EXPERIMENT LAB — CRAMMOND'S SENTINEL ENGINE", frameW * 0.5, 20.0, col1, 22.0, .centerTop)
 
         let mapX: Float = 48, mapY: Float = 86, cell: Float = 13
         var flatCount = 0
@@ -670,7 +723,7 @@ public final class SentinelRenderer {
         p.rectStroke(FRect.fromMinSize(Self.mapPt(rect, mapX + Float(sim.playerTx) * (cell + 1.0), mapY + Float(sim.playerTz) * (cell + 1.0)), cell * s, cell * s), 0, 2.0 * s, .white)
 
         Self.drawHiresText(p, rect, "31x31 TILE GRID — FLAT PLATEAU TILES (GREEN): \(flatCount) / \(gridTiles * gridTiles)",
-                           mapX, mapY + Float(gridTiles) * (cell + 1.0) + 12.0, col2, 14.0, .leftTop)
+                           mapX, mapY + Float(gridTiles) * (cell + 1.0) + 12.0, col2, 12.0, .leftTop)
 
         let rx: Float = 520
         let bpH = hiresBlueprint(labType).boundingHeight
@@ -680,11 +733,11 @@ public final class SentinelRenderer {
             "8-DIGIT SECRET CODE:     \(sim.landscape.secretCode)",
             "TILE DATA MULTIPLIER:    \(sim.landscape.tileDataMultiplier) (RANGE 14..36)",
             "ENEMY COUNT:             \(sim.landscape.enemyCount) (PALETTE #\(sim.landscape.paletteIndex))",
-            "40-BIT LFSR BYTES:       [\(lfsrHex.joined(separator: ", "))]",
+            "SEED REGISTER:           [\(lfsrHex.joined(separator: ", "))]",
             "INSPECTING OBJECT (1-7): \(labType.rawValue) = \(labType.name) (HEIGHT: \(String(format: "%.2f", bpH))H)",
         ]
         for (i, line) in info.enumerated() {
-            Self.drawHiresText(p, rect, line, rx, 90.0 + Float(i) * 28.0, RGB(230, 235, 245), 14.0, .leftTop)
+            Self.drawHiresText(p, rect, line, rx, 90.0 + Float(i) * 28.0, RGB(230, 235, 245), 12.0, .leftTop)
         }
 
         let preview = FRect.fromMinSize(Self.mapPt(rect, rx, 280.0), 440.0 * s, 380.0 * s)
@@ -692,9 +745,13 @@ public final class SentinelRenderer {
         p.rectStroke(preview, 6, 2.0 * s, Self.c32(col1))
 
         let demo = WorldObject(999, labType, 0, 0, 0.0, labYaw)
-        drawWorldObject(p, preview, demo, 0.5, 0.75, -1.95, 0.0, 1.0, -0.08, 0.996, 1024.0, 220.0 * (1024.0 / 440.0), 380.0 * (1024.0 / 440.0), pal)
+        // Drawn as a 1024-wide screen of its own, shrunk into the panel.
+        let zoom = 1024.0 / 440.0
+        let cam = Camera(x: 0.5, y: 0.75, z: -1.95, sinYaw: 0, cosYaw: 1, sinPitch: -0.08, cosPitch: 0.996,
+                         cx: 512, cy: 220 * zoom, focal: 380 * zoom, clip: (8, 8, 1016, 380 * zoom - 8))
+        drawWorldObject(p, preview, demo, cam, sim.landscape.paletteIndex)
 
         Self.drawHiresText(p, rect, "KEYS 1-7 : SELECT 3D OBJECT BLUEPRINT   |   N / P : NEXT / PREV LANDSCAPE   |   ESC / F3 : RETURN",
-                           viewportW * 0.5, viewportH - 42.0, col1, 15.0, .centerTop)
+                           frameW * 0.5, frameH - 42.0, col1, 14.0, .centerTop)
     }
 }

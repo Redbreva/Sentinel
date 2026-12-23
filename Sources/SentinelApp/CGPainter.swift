@@ -105,16 +105,13 @@ final class CGPainter: Painter {
         else { ctx.beginPath() }
     }
 
-    /// The BBC picture as a 1024x992 image drawn without smoothing (egui's NEAREST texture).
+    /// The BBC picture, stretched to its shape without smoothing.
     func bbcImage(_ rect: FRect, _ fb: PixelBuffer, scanlines: Bool) {
-        let w = fb.w * 4, h = fb.h * 4
+        let w = fb.w, h = fb.h * 3
         var bytes = [UInt8](repeating: 255, count: w * h * 4)
         bbcPresentPixels(fb, scanlines: scanlines) { y, lx, col in
-            var o = (y * w + lx * 4) * 4
-            for _ in 0 ..< 4 {
-                bytes[o] = col.r; bytes[o + 1] = col.g; bytes[o + 2] = col.b
-                o += 4
-            }
+            let o = (y * w + lx) * 4
+            bytes[o] = col.r; bytes[o + 1] = col.g; bytes[o + 2] = col.b
         }
         guard let provider = CGDataProvider(data: Data(bytes) as CFData),
               let img = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4,

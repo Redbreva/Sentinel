@@ -3,7 +3,6 @@
 
 import Foundation
 
-let eyeHeightAboveSurface = 1.25
 let initialPlayerEnergy = 10
 let trainingInitialEnergy = 25
 let trainingDrainRate = 0.10
@@ -23,7 +22,28 @@ public struct GazeHit {
     public var distance = 0.0
 }
 
-@inline(__always) private func tileKey(_ x: Int, _ z: Int) -> Int { x &* 100_003 &+ z }
+/// How much of the landscape the player sees, and so how the sights and panning feel.
+public enum View {
+    /// The BBC's screen is 20 of the 256 units of a full turn across, 28 degrees
+    /// (thesentinel.bbcelite.com, "The projection system"). This is the slope to its edge.
+    static let halfWidth = tan(10.0 / 128.0 * Double.pi)
+    /// The sights at 1 (across, up) as a slope from straight ahead. They stop at 0.72 and 0.62,
+    /// which covers the middle 80% of the screen, as the BBC's did.
+    static let gainX = 0.8 * halfWidth / 0.72, gainY = 0.375 * halfWidth / 0.62
+    /// How fast the sights cross the screen.
+    static let sightsSpeedX = 0.75, sightsSpeedY = 1.35
+    /// Panning, in 256ths of a turn and degrees a second; and when the sights push at their limit.
+    static let panYaw = 24.0, panPitch = 20.0, pushYaw = 20.0, pushPitch = 12.0
+    /// Looking up and down goes as far as it did with the taller view of versions 1 and 2.
+    static let lowestPitch = -62.0, highestPitch = 52.0
+    /// The BBC measured pitch to three units above the bottom of the screen; this is from there to
+    /// the middle, in units of 256 to a full turn, 16 lines of the screen to each.
+    static let middlePitch = 9.4
+    /// Every robot starts off at -11 on that scale, so looking very slightly down.
+    static let startingPitch = (-11.0 + middlePitch) / 256.0 * 360.0
+}
+
+@inline(__always) func tileKey(_ x: Int, _ z: Int) -> Int { x &* 100_003 &+ z }
 
 public final class SentinelGameplay {
     public var authenticFPS: Bool
@@ -41,14 +61,19 @@ public final class SentinelGameplay {
     public var playerTx = 0
     public var playerTz = 0
     public var cameraYaw = 0.0
-    public var cameraPitch = -4.0
+    public var cameraPitch = View.startingPitch
 
     public var sightsVisible = false
     public var sightsX = 0.0
     public var sightsY = 0.0
 
     public var exposureLevel = 0
-    public var activeMeanieId: Int?
+    public var activeMeanieId: Int? { objects.first { $0.objType == .meanie }?.objId }
+    /// As on the BBC, nothing stirs until the player takes, spends, turns about or jumps.
+    public internal(set) var enemiesAwake = false
+    var enemyClock = 0.0
+    /// Left by enemies absorbed before they had put it back.
+    var looseEnergy = 0
     public var statusMessage = ""
     public var statusTimer = 0.0
 
@@ -88,12 +113,14 @@ public final class SentinelGameplay {
         playerTx = landscape.playerStartTile.0
         playerTz = landscape.playerStartTile.1
         cameraYaw = landscape.playerStartYaw
-        cameraPitch = -4.0
+        cameraPitch = View.startingPitch
         sightsVisible = false
         sightsX = 0
         sightsY = 0
         exposureLevel = 0
-        activeMeanieId = nil
+        enemiesAwake = false
+        enemyClock = 0
+        looseEnergy = 0
         levelWon = false
         gameOver = false
         gameOverReason = ""
@@ -182,6 +209,7 @@ public final class SentinelGameplay {
     public func uTurn() {
         cameraYaw = remEuclid(cameraYaw + 128.0, 256.0)
         syncPlayerRobotYaw()
+        enemiesAwake = true
         soundEvents.append("u_turn")
         lastGazeHit = followGazeVector()
     }
@@ -193,29 +221,28 @@ public final class SentinelGameplay {
     public func panOrMoveSights(_ yawInput: Double, _ pitchInput: Double, _ dt: Double) {
         if abs(yawInput) < 1e-4 && abs(pitchInput) < 1e-4 { return }
         if !sightsVisible {
-            cameraYaw = remEuclid(cameraYaw + yawInput * 46.0 * dt, 256.0)
-            cameraPitch = clampD(cameraPitch + pitchInput * 32.0 * dt, -42.0, 35.0)
+            cameraYaw = remEuclid(cameraYaw + yawInput * View.panYaw * dt, 256.0)
+            cameraPitch = clampD(cameraPitch + pitchInput * View.panPitch * dt, View.lowestPitch, View.highestPitch)
         } else {
-            let sp = 1.15
-            sightsX += yawInput * sp * dt
-            sightsY += pitchInput * sp * dt
+            sightsX += yawInput * View.sightsSpeedX * dt
+            sightsY += pitchInput * View.sightsSpeedY * dt
             if sightsX > 0.72 {
                 let overflow = sightsX - 0.72
                 sightsX = 0.72
-                cameraYaw = remEuclid(cameraYaw + overflow * 36.0, 256.0)
+                cameraYaw = remEuclid(cameraYaw + overflow * View.pushYaw, 256.0)
             } else if sightsX < -0.72 {
                 let overflow = sightsX + 0.72
                 sightsX = -0.72
-                cameraYaw = remEuclid(cameraYaw + overflow * 36.0, 256.0)
+                cameraYaw = remEuclid(cameraYaw + overflow * View.pushYaw, 256.0)
             }
             if sightsY > 0.62 {
                 let overflow = sightsY - 0.62
                 sightsY = 0.62
-                cameraPitch = fminD(cameraPitch + overflow * 28.0, 35.0)
+                cameraPitch = fminD(cameraPitch + overflow * View.pushPitch, View.highestPitch)
             } else if sightsY < -0.62 {
                 let overflow = sightsY + 0.62
                 sightsY = -0.62
-                cameraPitch = fmaxD(cameraPitch + overflow * 28.0, -42.0)
+                cameraPitch = fmaxD(cameraPitch + overflow * View.pushPitch, View.lowestPitch)
             }
         }
         syncPlayerRobotYaw()
@@ -225,8 +252,8 @@ public final class SentinelGameplay {
     public func gazeDirection() -> (Double, Double, Double) {
         let rx: Double, ry: Double
         if sightsVisible {
-            rx = sightsX * (0.36 / 0.92)
-            ry = sightsY * (0.34 * (248.0 / 256.0) / 0.92)
+            rx = sightsX * View.gainX
+            ry = sightsY * View.gainY
         } else {
             rx = 0; ry = 0
         }
@@ -243,18 +270,25 @@ public final class SentinelGameplay {
         return (0, 0, 1)
     }
 
+    /// Whether the player can act on a tile.
     public func canSeeTileSurface(_ ttx: Int, _ ttz: Int) -> Bool {
         if ttx == playerTx && ttz == playerTz { return false }
-        if tile(ttx, ttz) == nil { return false }
-        let eyeY = playerEyeAltitude()
-        let surfaceY = stackSurfaceAltitude(ttx, ttz)
-        if surfaceY >= eyeY { return false }
-        let ignore: Set<Int> = [tileKey(playerTx, playerTz), tileKey(ttx, ttz)]
-        return rayClearBetween(Double(playerTx) + 0.5, eyeY, Double(playerTz) + 0.5,
-                               Double(ttx) + 0.5, surfaceY + 0.05, Double(ttz) + 0.5, ignore)
+        return canReach(ttx, ttz, from: (playerTx, playerTz), playerEyeAltitude())
     }
 
-    private func rayClearBetween(_ x0: Double, _ y0: Double, _ z0: Double, _ x1: Double, _ y1: Double, _ z1: Double,
+    /// As on the BBC, a tile or the tower has to be seen from above, but any side of a stack's
+    /// top boulder will do, from however far below.
+    func canReach(_ tx: Int, _ tz: Int, from a: (Int, Int), _ eye: Double) -> Bool {
+        if tile(tx, tz) == nil { return false }
+        let surface = stackSurfaceAltitude(tx, tz)
+        let boulder = objectsOnTile(tx, tz).contains { $0.objType == .boulder }
+        if !boulder && surface >= eye { return false }
+        return rayClearBetween(Double(a.0) + 0.5, eye, Double(a.1) + 0.5,
+                               Double(tx) + 0.5, surface + (boulder ? -boulderHeight / 2 : 0.05), Double(tz) + 0.5,
+                               [tileKey(a.0, a.1), tileKey(tx, tz)])
+    }
+
+    func rayClearBetween(_ x0: Double, _ y0: Double, _ z0: Double, _ x1: Double, _ y1: Double, _ z1: Double,
                                  _ ignore: Set<Int>?) -> Bool {
         let dx = x1 - x0, dy = y1 - y0, dz = z1 - z0
         let horiz = hypot(dx, dz)
@@ -319,7 +353,7 @@ public final class SentinelGameplay {
 
             if let top = topObj {
                 let objRad = (top.objType == .boulder || top.objType == .pedestal) ? 0.41 : 0.35
-                if radialDist <= objRad && top.baseAltitude <= ry && ry <= top.topAltitude && y0 > top.baseAltitude
+                if radialDist <= objRad && top.baseAltitude <= ry && ry <= top.topAltitude
                     && canSeeTileSurface(tx, tz) {
                     return GazeHit(hitValid: true, tx: tx, tz: tz, tileBaseAltitude: t.baseAltitude, tileIsFlat: t.isFlat,
                                    stackTopAltitude: stackTop, surfaceVisible: true, topObject: top,
@@ -389,7 +423,8 @@ public final class SentinelGameplay {
         if aimAtTopObject, let top = topObjectOnTile(ttx, ttz) {
             targetY = (top.baseAltitude + top.topAltitude) * 0.5
         } else {
-            targetY = stackSurfaceAltitude(ttx, ttz)
+            let boulder = topObjectOnTile(ttx, ttz)?.objType == .boulder
+            targetY = stackSurfaceAltitude(ttx, ttz) - (boulder ? boulderHeight / 2 : 0)
         }
         let dy = targetY - playerEyeAltitude()
         cameraPitch = horiz > 1e-5 ? toDegrees(atan2(dy, horiz)) : -10.0
@@ -407,17 +442,15 @@ public final class SentinelGameplay {
         let objs = objectsOnTile(hit.tx, hit.tz)
         guard let target = objs.last else { setStatusSnd("NOTHING ON TILE TO ABSORB", "error"); return false }
         if target.objType == .pedestal { setStatusSnd("PEDESTAL CANNOT BE ABSORBED", "error"); return false }
-        if playerEyeAltitude() <= target.baseAltitude { setStatusSnd("TOO LOW TO SEE TARGET BASE", "error"); return false }
-        let ignore: Set<Int> = [tileKey(playerTx, playerTz), tileKey(hit.tx, hit.tz)]
-        if !rayClearBetween(Double(playerTx) + 0.5, playerEyeAltitude(), Double(playerTz) + 0.5,
-                            Double(hit.tx) + 0.5, target.baseAltitude + 0.05, Double(hit.tz) + 0.5, ignore) {
-            setStatusSnd("TARGET BASE OCCLUDED", "error")
-            return false
-        }
+        if !canSeeTileSurface(hit.tx, hit.tz) { setStatusSnd("CANNOT SEE TILE SURFACE", "error"); return false }
         let gain = target.energyValue
         playerEnergy += gain
-        objects.removeAll { $0.objId == target.objId }
-        if activeMeanieId == target.objId { activeMeanieId = nil }
+        if let i = objects.firstIndex(where: { $0.objId == target.objId }) {
+            looseEnergy += target.stored
+            revertMeanie(of: i)
+            objects.remove(at: i)
+        }
+        enemiesAwake = true
         soundEvents.append("absorb")
         setStatusSnd("ABSORBED \(target.objType.name) (+\(gain) ENERGY)", nil)
         lastGazeHit = followGazeVector()
@@ -433,11 +466,12 @@ public final class SentinelGameplay {
         if !hit.hitValid || !hit.tileIsFlat { setStatusSnd("MUST TARGET A FLAT TILE", "error"); return nil }
         let (canPlace, baseAlt) = canTileAcceptNewObject(hit.tx, hit.tz)
         if !canPlace { setStatusSnd("TILE ALREADY OCCUPIED", "error"); return nil }
-        if playerEyeAltitude() <= baseAlt || !canSeeTileSurface(hit.tx, hit.tz) {
+        if !canSeeTileSurface(hit.tx, hit.tz) {
             setStatusSnd("CANNOT SEE TILE SURFACE", "error")
             return nil
         }
         playerEnergy -= cost
+        enemiesAwake = true
         var o = WorldObject(nextObjId, objType, hit.tx, hit.tz, baseAlt, remEuclid(cameraYaw + 128.0, 256.0))
         o.ditherProgress = 1.0
         o.ditherMode = .materialize
@@ -471,6 +505,7 @@ public final class SentinelGameplay {
         }
 
         playerRobotId = target.objId
+        cameraPitch = View.startingPitch
         playerTx = target.tx
         playerTz = target.tz
         sightsVisible = false
@@ -489,27 +524,12 @@ public final class SentinelGameplay {
     @discardableResult public func actionHyperspace() -> Bool {
         let cost = ObjectType.robot.energyValue
         if playerEnergy < cost { setStatusSnd("NEED 3 ENERGY FOR HYPERSPACE", "error"); return false }
-        let currentAlt = playerStandingAltitude()
-        var candidates: [TileInfo] = []
-        for tz in 0 ..< gridTiles {
-            for tx in 0 ..< gridTiles {
-                if tx == playerTx && tz == playerTz { continue }
-                let t = landscape.tiles[tz][tx]
-                if t.isFlat && objectsOnTile(tx, tz).isEmpty && Double(t.baseAltitude) <= currentAlt { candidates.append(t) }
-            }
+        // As on the BBC: no higher than where the player is now, unless there is nowhere else.
+        guard let choice = freeTile(below: asI32(playerEyeAltitude()) + 1) else {
+            setStatusSnd("NO FLAT TILE FOR HYPERSPACE", "error")
+            return false
         }
-        if candidates.isEmpty {
-            for tz in 0 ..< gridTiles {
-                for tx in 0 ..< gridTiles {
-                    let t = landscape.tiles[tz][tx]
-                    if t.isFlat && objectsOnTile(tx, tz).isEmpty { candidates.append(t) }
-                }
-            }
-        }
-        if candidates.isEmpty { setStatusSnd("NO FLAT TILE FOR HYPERSPACE", "error"); return false }
-
-        let idx = Int(lfsr.nextSeedNumber()) % candidates.count
-        let choice = candidates[idx]
+        enemiesAwake = true
         playerEnergy -= cost
         var r = WorldObject(nextObjId, .robot, choice.tx, choice.tz, Double(choice.baseAltitude), cameraYaw)
         r.ditherProgress = 1.0
@@ -518,13 +538,13 @@ public final class SentinelGameplay {
         objects.append(r)
 
         playerRobotId = r.objId
+        cameraPitch = View.startingPitch
         playerTx = choice.tx
         playerTz = choice.tz
         sightsVisible = false
         sightsX = 0
         sightsY = 0
         exposureLevel = 0
-        revertActiveMeanie()
         soundEvents.append("hyperspace")
         setStatusSnd("HYPERSPACE TO ALTITUDE \(choice.baseAltitude)", nil)
         lastGazeHit = followGazeVector()
@@ -542,76 +562,8 @@ public final class SentinelGameplay {
         setStatusSnd("LANDSCAPE \(landscape.landscapeStr) CONQUERED! NEXT: \(next.landscapeStr) CODE: \(nextSecretCode)", nil)
     }
 
-    func checkEnemyGazeOnPlayer(_ enemy: WorldObject) -> (Bool, Bool) {
-        let dx = (Double(playerTx) + 0.5) - (Double(enemy.tx) + 0.5)
-        let dz = (Double(playerTz) + 0.5) - (Double(enemy.tz) + 0.5)
-        let diff = abs(angleDiffS8(atan2_256(dx, dz), enemy.yaw))
-        if diff > 16.0 { return (false, false) }
-        let enemyEyeY = enemy.baseAltitude + eyeHeightAboveSurface
-        let playerBaseY = playerStandingAltitude()
-        let playerTopY = playerBaseY + 1.0
-        let ignore: Set<Int> = [tileKey(enemy.tx, enemy.tz), tileKey(playerTx, playerTz)]
-        var seesTile = false
-        if enemyEyeY > playerBaseY {
-            seesTile = rayClearBetween(Double(enemy.tx) + 0.5, enemyEyeY, Double(enemy.tz) + 0.5,
-                                       Double(playerTx) + 0.5, playerBaseY + 0.05, Double(playerTz) + 0.5, ignore)
-        }
-        if seesTile { return (true, true) }
-        let seesRobot = rayClearBetween(Double(enemy.tx) + 0.5, enemyEyeY, Double(enemy.tz) + 0.5,
-                                        Double(playerTx) + 0.5, playerTopY - 0.05, Double(playerTz) + 0.5, ignore)
-        return (false, seesRobot)
-    }
-
-    private func spawnMeanieNearPlayer() {
-        if activeMeanieId != nil { return }
-        var bestId: Int?
-        var bestDist = 999.0
-        for o in objects where o.objType == .tree {
-            let d = hypot(Double(o.tx - playerTx), Double(o.tz - playerTz))
-            if d >= 1.0 && d < bestDist && d <= 12.0 { bestDist = d; bestId = o.objId }
-        }
-        if let tid = bestId, let i = objects.firstIndex(where: { $0.objId == tid }) {
-            objects[i].meanieSourceTreeYaw = objects[i].yaw
-            objects[i].objType = .meanie
-            objects[i].rotateTimer = 3.0
-            activeMeanieId = tid
-            soundEvents.append("meanie")
-            setStatusSnd("WARNING: MEANIE DETECTED!", nil)
-        }
-    }
-
-    private func revertActiveMeanie() {
-        guard let mid = activeMeanieId else { return }
-        for i in objects.indices where objects[i].objId == mid && objects[i].objType == .meanie {
-            objects[i].objType = .tree
-            objects[i].yaw = objects[i].meanieSourceTreeYaw
-        }
-        activeMeanieId = nil
-    }
-
-    private func spawnTreeFromDrainedEnergy() {
-        var empty: [TileInfo] = []
-        for tz in 0 ..< gridTiles {
-            for tx in 0 ..< gridTiles {
-                if tx == playerTx && tz == playerTz { continue }
-                let t = landscape.tiles[tz][tx]
-                if t.isFlat && objectsOnTile(tx, tz).isEmpty { empty.append(t) }
-            }
-        }
-        if !empty.isEmpty {
-            let idx = Int(lfsr.nextSeedNumber()) % empty.count
-            let c = empty[idx]
-            var tree = WorldObject(nextObjId, .tree, c.tx, c.tz, Double(c.baseAltitude), 0)
-            tree.ditherProgress = 1.0
-            tree.ditherMode = .materialize
-            objects.append(tree)
-            nextObjId += 1
-        }
-    }
-
     public func update(_ dt: Double) {
         if levelWon || gameOver { return }
-        let ticks = dt * 12.5
         if statusTimer > 0 {
             statusTimer = fmaxD(statusTimer - dt, 0)
             if statusTimer == 0 { statusMessage = "" }
@@ -621,92 +573,7 @@ public final class SentinelGameplay {
             if objects[i].ditherProgress == 0 { objects[i].ditherMode = .none }
         }
 
-        var maxExposure = 0
-        let ids = objects.map(\.objId)
-        var triggerMeanie = false
-        var triggerHyperspace = false
-
-        for oid in ids {
-            guard let idx = objects.firstIndex(where: { $0.objId == oid }) else { continue }
-            let otype = objects[idx].objType
-            if otype == .sentinel || otype == .sentry {
-                let (seesTile, seesRobot) = checkEnemyGazeOnPlayer(objects[idx])
-                objects[idx].seeingPlayerTile = seesTile
-                objects[idx].seeingPlayerRobot = seesRobot
-                if seesTile {
-                    maxExposure = max(maxExposure, 2)
-                    objects[idx].targetLocked = true
-                    objects[idx].drainTimer += ticks
-                    if objects[idx].drainTimer >= 18.0 {
-                        objects[idx].drainTimer -= 18.0
-                        if trainingMode {
-                            trainingDrainAccum = ((trainingDrainAccum + trainingDrainRate) * 10000.0).rounded() / 10000.0
-                            if trainingDrainAccum >= 1.0 - 1e-6 {
-                                trainingDrainAccum = fmaxD((((trainingDrainAccum - 1.0) * 10000.0).rounded()) / 10000.0, 0.0)
-                                if playerEnergy > 0 {
-                                    playerEnergy -= 1
-                                    spawnTreeFromDrainedEnergy()
-                                    soundEvents.append("drain")
-                                    setStatusSnd("TRAINING MODE: 1 ENERGY DRAINED (10x SLOWER)", "error")
-                                } else {
-                                    gameOver = true
-                                    gameOverReason = "ABSORBED BY \(otype.name) ON LANDSCAPE \(landscape.landscapeStr)"
-                                    soundEvents.append("game_over")
-                                    return
-                                }
-                            } else {
-                                let pct = asI32((trainingDrainAccum * 100.0).rounded())
-                                setStatusSnd("TRAINING MODE: GAZE DRAIN \(pct)% (10% RATE)", nil)
-                            }
-                        } else if playerEnergy > 0 {
-                            playerEnergy -= 1
-                            spawnTreeFromDrainedEnergy()
-                            soundEvents.append("drain")
-                            setStatusSnd("ENERGY DRAINED BY ENEMY GAZE!", "error")
-                        } else {
-                            gameOver = true
-                            gameOverReason = "ABSORBED BY \(otype.name) ON LANDSCAPE \(landscape.landscapeStr)"
-                            soundEvents.append("game_over")
-                            return
-                        }
-                    }
-                } else {
-                    objects[idx].targetLocked = false
-                    objects[idx].drainTimer = 0
-                    if seesRobot {
-                        maxExposure = max(maxExposure, 1)
-                        objects[idx].tacticTimer -= ticks
-                        if objects[idx].tacticTimer <= 0 {
-                            objects[idx].tacticTimer = trainingMode ? 35.0 : 20.0
-                            triggerMeanie = true
-                        }
-                    }
-                    objects[idx].rotateTimer -= ticks
-                    if objects[idx].rotateTimer <= 0 {
-                        objects[idx].rotateTimer = 15.0
-                        objects[idx].yaw = remEuclid(objects[idx].yaw + objects[idx].yawStep, 256.0)
-                        soundEvents.append("enemy_step")
-                    }
-                }
-            } else if otype == .meanie {
-                maxExposure = max(maxExposure, 1)
-                objects[idx].rotateTimer -= ticks
-                if objects[idx].rotateTimer <= 0 {
-                    objects[idx].rotateTimer = trainingMode ? 12.0 : 3.5
-                    objects[idx].yaw = remEuclid(objects[idx].yaw + 20.0, 256.0)
-                    soundEvents.append("meanie_step")
-                    let dx = (Double(playerTx) + 0.5) - (Double(objects[idx].tx) + 0.5)
-                    let dz = (Double(playerTz) + 0.5) - (Double(objects[idx].tz) + 0.5)
-                    let diff = abs(angleDiffS8(atan2_256(dx, dz), objects[idx].yaw))
-                    if diff <= 18.0 && playerEnergy >= 3 { triggerHyperspace = true }
-                }
-            }
-        }
-
-        if triggerMeanie { spawnMeanieNearPlayer() }
-        if triggerHyperspace { actionHyperspace(); return }
-        if maxExposure == 0 && activeMeanieId != nil { revertActiveMeanie() }
-        exposureLevel = maxExposure
+        updateEnemies(dt)
     }
 
     public func setStatus(_ msg: String, _ duration: Double) {

@@ -1,0 +1,76 @@
+# Landscape 0000 won with the game's own keys: a tree, a stack of four boulders and a robot on
+# it, across, everything in sight taken, a second stack higher up, then the Sentinel and its
+# tower. Only the aiming is done for the player.
+5 key f1
+10 key enter
+20 key enter
+50 key space
+60 aim 11 17 top
+80 key a
+114 aim 9 7 tile
+134 key b
+168 aim 9 7 tile
+188 key b
+222 aim 9 7 tile
+242 key b
+276 aim 9 7 tile
+296 key b
+330 aim 9 7 tile
+350 key r
+384 aim 9 7 top
+404 key q
+419 key space
+438 aim 8 17 top
+458 key a
+492 aim 20 18 top
+512 key a
+546 aim 5 1 top
+566 key a
+600 aim 20 10 top
+620 key a
+654 aim 24 8 top
+674 key a
+708 aim 12 24 top
+728 key a
+762 aim 8 24 top
+782 key a
+816 aim 11 25 top
+836 key a
+870 aim 1 5 top
+890 key a
+924 aim 1 17 top
+944 key a
+978 aim 4 1 tile
+998 key b
+1032 aim 4 1 tile
+1052 key b
+1086 aim 4 1 tile
+1106 key b
+1140 aim 4 1 tile
+1160 key b
+1194 aim 4 1 tile
+1214 key r
+1248 aim 4 1 top
+1268 key q
+1283 key space
+1302 aim 9 7 top
+1322 key a
+1356 aim 9 7 top
+1376 key a
+1410 aim 9 7 top
+1430 key a
+1464 aim 9 7 top
+1484 key a
+1518 aim 9 7 top
+1538 key a
+1572 aim 12 4 top
+1592 key a
+1626 aim 12 4 tile
+1646 key r
+1680 aim 12 4 top
+1700 key q
+1715 key space
+# The victory screen and the next landscape
+1774 key f12
+1794 key f12
+1814 key enter

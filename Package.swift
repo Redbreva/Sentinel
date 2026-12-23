@@ -23,6 +23,7 @@ let package = Package(
             name: "SentinelApp",
             dependencies: [
                 "SentinelCore",
+                .product(name: "BBCAppShell", package: "BBCGameKit"),
                 .product(name: "BBCController", package: "BBCGameKit"),
                 .product(name: "BBCIconMask", package: "BBCGameKit"),
             ],

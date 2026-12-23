@@ -343,15 +343,15 @@ public final class SentinelApp {
         }
     }
 
-    /// The layout the Rust version used: the 1024x1056 design scaled to fit the window and
-    /// centred, the game picture on top and the key strip below it.
+    /// The collection's standard frame: 1024x832 scaled to fit the window and centred, a
+    /// 1024x768 screen on top and the key strip below it.
     public static func layout(_ win: FRect) -> (game: FRect, strip: FRect) {
         let scale = fmaxF(fminF(win.width / windowW, win.height / windowH), 0.1)
         let tw = windowW * scale, th = windowH * scale
         let ox = win.left + (win.width - tw) * 0.5
         let oy = win.top + (win.height - th) * 0.5
-        let game = FRect.fromMinSize(Pos2(ox, oy), viewportW * scale, viewportH * scale)
-        let strip = FRect.fromMinSize(Pos2(ox, oy + viewportH * scale), windowW * scale, stripHeight * scale)
+        let game = FRect.fromMinSize(Pos2(ox, oy), frameW * scale, frameH * scale)
+        let strip = FRect.fromMinSize(Pos2(ox, oy + frameH * scale), windowW * scale, stripHeight * scale)
         return (game, strip)
     }
 

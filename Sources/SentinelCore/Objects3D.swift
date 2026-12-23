@@ -1,5 +1,4 @@
-// Polar-coordinate object models: the BBC Mode 5 low-polygon set and the Hi-Res lathe set.
-// From RUST/src/objects3d.rs (v1.0).
+// The figures: the Classic set, after the BBC's, and the Hi-Res set.
 
 import Foundation
 
@@ -49,105 +48,114 @@ private func lerpRGB(_ c0: RGB, _ c1: RGB, _ tRaw: Double) -> RGB {
     return RGB(ch(c0.r, c1.r), ch(c0.g, c1.g), ch(c0.b, c1.b))
 }
 
-// MARK: - BBC Mode 5 models
+// MARK: - Classic models
+
+/// A Classic figure: a few blocks, each a slice of a tapering column, coloured by which way the
+/// side faces. Colours are the BBC's 0 to 3: blue, black and the landscape's own two.
+private struct Blocks {
+    private var vertices: [PolarVertex] = []
+    private var polygons: [ObjectPolygon] = []
+
+    /// Half its width and depth, how high, and how far forward of the middle.
+    struct Slice {
+        var w: Double, d: Double, h: Double, z: Double
+        init(_ w: Double, _ d: Double, _ h: Double, _ z: Double = 0) { self.w = w; self.d = d; self.h = h; self.z = z }
+    }
+
+    /// `sides` are the colours of the front, one side, the back and the other side; with
+    /// `corner` colours too, the corners are cut off, by `cut` of the width.
+    mutating func block(_ a: Slice, _ b: Slice, x: Double = 0, sides: [UInt8], top: UInt8? = nil, corner: UInt8? = nil, cut: Double = 0.4) {
+        let round: [(Double, Double)]
+        if corner == nil {
+            round = [(-1, 1), (1, 1), (1, -1), (-1, -1)]
+        } else {
+            let k = 1 - cut
+            round = [(-k, 1), (k, 1), (1, k), (1, -k), (k, -1), (-k, -1), (-1, -k), (-1, k)]
+        }
+        let first = vertices.count, n = round.count
+        for s in [a, b] {
+            for (x1, z1) in round {
+                let px = x + x1 * s.w, pz = s.z + z1 * s.d
+                vertices.append(.init(atan2(px, pz) / Double.pi * 128, hypot(px, pz), s.h))
+            }
+        }
+        for i in 0 ..< n {
+            let j = (i + 1) % n
+            let colour = corner == nil ? sides[i] : i % 2 == 0 ? sides[i / 2] : corner!
+            polygons.append(.bbc([first + i, first + j, first + n + j, first + n + i], colour, i == 0))
+        }
+        if let top { polygons.append(.bbc((0 ..< n).map { first + n + $0 }, top, false)) }
+    }
+
+    func blueprint(_ type: ObjectType, _ height: Double) -> ObjectBlueprint {
+        ObjectBlueprint(objType: type, name: type.name, vertices: vertices, polygons: polygons, boundingHeight: height)
+    }
+}
 
 private func treeBBC() -> ObjectBlueprint {
-    let v: [PolarVertex] = [
-        .init(32, 0.09, 0.00), .init(96, 0.09, 0.00), .init(160, 0.09, 0.00), .init(224, 0.09, 0.00),
-        .init(32, 0.07, 0.32), .init(96, 0.07, 0.32), .init(160, 0.07, 0.32), .init(224, 0.07, 0.32),
-        .init(32, 0.34, 0.28), .init(96, 0.34, 0.28), .init(160, 0.34, 0.28), .init(224, 0.34, 0.28),
-        .init(32, 0.24, 0.62), .init(96, 0.24, 0.62), .init(160, 0.24, 0.62), .init(224, 0.24, 0.62),
-        .init(0, 0.00, 0.98),
-    ]
-    let p: [ObjectPolygon] = [
-        .bbc([0, 1, 5, 4], 2, false), .bbc([1, 2, 6, 5], 1, false), .bbc([2, 3, 7, 6], 2, false), .bbc([3, 0, 4, 7], 1, false),
-        .bbc([8, 9, 13, 12], 3, false), .bbc([9, 10, 14, 13], 2, false), .bbc([10, 11, 15, 14], 3, false), .bbc([11, 8, 12, 15], 2, false),
-        .bbc([12, 13, 16], 2, false), .bbc([13, 14, 16], 3, false), .bbc([14, 15, 16], 2, false), .bbc([15, 12, 16], 3, false),
-    ]
-    return ObjectBlueprint(objType: .tree, name: "TREE", vertices: v, polygons: p, boundingHeight: 1.0)
+    var m = Blocks()
+    m.block(.init(0.05, 0.05, 0), .init(0.05, 0.05, 0.2), sides: [1, 2, 1, 2])
+    m.block(.init(0.24, 0.24, 0.18), .init(0, 0, 1), sides: [2, 2, 2, 2], corner: 3)
+    return m.blueprint(.tree, 1)
 }
 
+/// Eight triangles round the sides, by turns light and dark.
 private func boulderBBC() -> ObjectBlueprint {
-    var v: [PolarVertex] = []
-    for (r, h) in [(0.42, 0.00), (0.45, 0.55), (0.38, 1.00)] {
-        for i in 0 ..< 8 { v.append(.init(16.0 + Double(i) * 32.0, r, h)) }
-    }
+    let foot = (0 ..< 4).map { PolarVertex(Double($0) * 64 + 32, 0.5, 0) }
+    let top = (0 ..< 4).map { PolarVertex(Double($0) * 64, 0.42, boulderHeight) }
     var p: [ObjectPolygon] = []
-    for i in 0 ..< 8 {
-        let ni = (i + 1) & 7
-        let lo: UInt8 = i % 2 == 0 ? 2 : 1
-        let hi: UInt8 = i % 2 == 0 ? 3 : 2
-        p.append(.bbc([i, ni, 8 + ni, 8 + i], lo, false))
-        p.append(.bbc([8 + i, 8 + ni, 16 + ni, 16 + i], hi, false))
+    for i in 0 ..< 4 {
+        let j = (i + 1) % 4
+        p.append(.bbc([i, j, 4 + j], 1, false))
+        p.append(.bbc([i, 4 + j, 4 + i], 2, false))
     }
-    p.append(.bbc([16, 17, 18, 19, 20, 21, 22, 23], 3, false))
-    return ObjectBlueprint(objType: .boulder, name: "BOULDER", vertices: v, polygons: p, boundingHeight: 1.0)
+    p.append(.bbc([4, 5, 6, 7], 3, false))
+    return ObjectBlueprint(objType: .boulder, name: ObjectType.boulder.name, vertices: foot + top, polygons: p, boundingHeight: boulderHeight)
 }
-
-/// The robot, sentry and Sentinel share one shape with different sizes and colours.
-private func figureBBC(_ type: ObjectType, _ name: String, _ v: [PolarVertex], _ roles: [UInt8], _ fronts: [Bool], _ h: Double) -> ObjectBlueprint {
-    let idx: [[Int]] = [
-        [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7],
-        [4, 5, 9, 8], [5, 6, 10, 9], [6, 7, 11, 10], [7, 4, 8, 11],
-        [8, 9, 13, 12], [9, 10, 14, 13], [10, 11, 15, 14],
-        [11, 8, 16], [8, 12, 16], [15, 11, 16], [12, 15, 16],
-        [12, 13, 17], [13, 14, 17], [14, 15, 17], [15, 12, 17],
-    ]
-    let p = (0 ..< idx.count).map { ObjectPolygon.bbc(idx[$0], roles[$0], fronts[$0]) }
-    return ObjectBlueprint(objType: type, name: name, vertices: v, polygons: p, boundingHeight: h)
-}
-
-private func ring4(_ r: Double, _ h: Double) -> [PolarVertex] { [.init(32, r, h), .init(96, r, h), .init(160, r, h), .init(224, r, h)] }
 
 private func robotBBC() -> ObjectBlueprint {
-    let v = ring4(0.22, 0.00) + ring4(0.15, 0.36) + ring4(0.30, 0.72) + ring4(0.18, 0.90) + [.init(0, 0.30, 0.82), .init(0, 0.00, 1.05)]
-    return figureBBC(.robot, "ROBOT", v,
-                     [2, 1, 2, 3, 3, 2, 3, 2, 2, 3, 2, 1, 3, 3, 1, 3, 2, 3, 1],
-                     [false, false, false, true, false, false, false, true, false, false, false, true, true, true, true, false, false, false, true],
-                     1.05)
+    var m = Blocks()
+    m.block(.init(0.10, 0.09, 0), .init(0.12, 0.10, 0.42), sides: [1, 2, 1, 2], corner: 2, cut: 0.5)
+    m.block(.init(0.11, 0.09, 0.42), .init(0.13, 0.10, 0.74), sides: [0, 0, 0, 0], top: 1)
+    for x in [-0.17, 0.17] { m.block(.init(0.035, 0.05, 0.42), .init(0.045, 0.06, 0.76), x: x, sides: [1, 1, 1, 1], top: 1) }
+    m.block(.init(0.04, 0.04, 0.74), .init(0.04, 0.04, 0.80), sides: [3, 3, 3, 3])
+    m.block(.init(0.08, 0.09, 0.80), .init(0.09, 0.10, 0.88), sides: [1, 3, 2, 3])
+    m.block(.init(0.09, 0.10, 0.88), .init(0.04, 0.05, 0.96), sides: [3, 2, 2, 2], top: 3)
+    return m.blueprint(.robot, 0.96)
 }
 
 private func sentryBBC() -> ObjectBlueprint {
-    let v = ring4(0.26, 0.00) + ring4(0.18, 0.52) + ring4(0.34, 0.85) + ring4(0.20, 1.06) + [.init(0, 0.38, 0.96), .init(0, 0.00, 1.24)]
-    return figureBBC(.sentry, "SENTRY", v,
-                     [2, 1, 2, 3, 3, 2, 3, 1, 2, 3, 2, 1, 3, 3, 1, 3, 2, 3, 1],
-                     [false, false, false, true, false, false, false, true, false, false, false, true, true, true, true, false, false, false, true],
-                     1.24)
+    var m = Blocks()
+    m.block(.init(0.15, 0.13, 0), .init(0.19, 0.14, 0.66), sides: [1, 2, 1, 2], corner: 2, cut: 0.6)
+    m.block(.init(0.19, 0.14, 0.66), .init(0.10, 0.09, 0.80), sides: [1, 2, 2, 2], corner: 2, cut: 0.4)
+    m.block(.init(0.08, 0.09, 0.78), .init(0.11, 0.15, 0.86, 0.03), sides: [1, 3, 2, 3])
+    m.block(.init(0.11, 0.15, 0.86, 0.03), .init(0.07, 0.08, 0.98), sides: [3, 2, 2, 2], top: 2)
+    return m.blueprint(.sentry, 0.98)
 }
 
 private func sentinelBBC() -> ObjectBlueprint {
-    let v = ring4(0.28, 0.00) + ring4(0.17, 0.56) + ring4(0.40, 0.96) + ring4(0.22, 1.18) + [.init(0, 0.42, 1.08), .init(0, 0.00, 1.42)]
-    return figureBBC(.sentinel, "THE SENTINEL", v,
-                     [3, 2, 3, 1, 2, 3, 2, 3, 3, 2, 3, 1, 3, 3, 1, 2, 3, 2, 1],
-                     [false, false, false, true, false, false, false, true, false, false, false, true, true, true, true, false, false, false, true],
-                     1.42)
+    var m = Blocks()
+    m.block(.init(0.20, 0.18, 0), .init(0.20, 0.18, 0.09), sides: [1, 2, 1, 2], top: 1)
+    m.block(.init(0.15, 0.13, 0.09), .init(0.19, 0.14, 0.78), sides: [1, 2, 1, 2], corner: 2, cut: 0.6)
+    m.block(.init(0.19, 0.14, 0.78), .init(0.10, 0.09, 0.90), sides: [1, 3, 2, 3], corner: 3, cut: 0.4)
+    m.block(.init(0.08, 0.09, 0.90), .init(0.10, 0.12, 1.02, 0.03), sides: [3, 3, 1, 3])
+    m.block(.init(0.14, 0.19, 1.00, 0.05), .init(0.05, 0.06, 1.17, -0.02), sides: [1, 2, 2, 2], top: 2)
+    return m.blueprint(.sentinel, 1.17)
 }
 
+/// A mannequin in a skirt, stooping forward to look for the player.
 private func meanieBBC() -> ObjectBlueprint {
-    let v: [PolarVertex] = [
-        .init(0, 0.24, 0.05), .init(64, 0.24, 0.05), .init(128, 0.24, 0.05), .init(192, 0.24, 0.05),
-        .init(0, 0.44, 0.48), .init(64, 0.40, 0.48), .init(128, 0.28, 0.48), .init(192, 0.40, 0.48),
-        .init(0, 0.00, 0.92),
-    ]
-    let p: [ObjectPolygon] = [
-        .bbc([0, 1, 5, 4], 3, true), .bbc([1, 2, 6, 5], 2, false), .bbc([2, 3, 7, 6], 2, false), .bbc([3, 0, 4, 7], 1, true),
-        .bbc([4, 5, 8], 1, true), .bbc([5, 6, 8], 3, false), .bbc([6, 7, 8], 2, false), .bbc([7, 4, 8], 3, true),
-    ]
-    return ObjectBlueprint(objType: .meanie, name: "MEANIE", vertices: v, polygons: p, boundingHeight: 0.92)
+    var m = Blocks()
+    m.block(.init(0.17, 0.17, 0), .init(0.03, 0.03, 0.38), sides: [2, 1, 1, 2])
+    m.block(.init(0.05, 0.05, 0.30), .init(0.06, 0.05, 0.84, -0.03), sides: [3, 1, 2, 1], top: 1)
+    m.block(.init(0.15, 0.10, 0.80, 0.08), .init(0.07, 0.07, 0.96, 0.02), sides: [3, 3, 2, 3], top: 3)
+    return m.blueprint(.meanie, 0.96)
 }
 
 private func pedestalBBC() -> ObjectBlueprint {
-    var v: [PolarVertex] = []
-    for (r, h) in [(0.48, 0.00), (0.38, 0.50)] {
-        for i in 0 ..< 8 { v.append(.init(16.0 + Double(i) * 32.0, r, h)) }
-    }
-    var p: [ObjectPolygon] = []
-    for i in 0 ..< 8 {
-        let ni = (i + 1) & 7
-        p.append(.bbc([i, ni, 8 + ni, 8 + i], i % 2 == 0 ? 3 : 1, false))
-    }
-    p.append(.bbc([8, 9, 10, 11, 12, 13, 14, 15], 2, false))
-    return ObjectBlueprint(objType: .pedestal, name: "PEDESTAL", vertices: v, polygons: p, boundingHeight: 0.50)
+    var m = Blocks()
+    m.block(.init(0.5, 0.5, 0), .init(0.4, 0.4, pedestalHeight), sides: [1, 2, 1, 2], top: 0, corner: 3, cut: 0.25)
+    return m.blueprint(.pedestal, pedestalHeight)
 }
 
 // MARK: - Hi-Res lathe models
@@ -231,9 +239,9 @@ private func treeHiRes() -> ObjectBlueprint {
 }
 
 private func boulderHiRes() -> ObjectBlueprint {
-    latheBlueprint(.boulder, "BOULDER", 1.0, 16, [
-        (0.41, 0.00, c(98, 72, 48), nil), (0.46, 0.28, c(132, 98, 68), nil), (0.45, 0.62, c(162, 124, 88), nil),
-        (0.41, 0.88, c(186, 148, 108), nil), (0.37, 1.00, c(206, 170, 128), nil),
+    latheBlueprint(.boulder, "BOULDER", 0.5, 16, [
+        (0.41, 0.00, c(98, 72, 48), nil), (0.46, 0.14, c(132, 98, 68), nil), (0.45, 0.31, c(162, 124, 88), nil),
+        (0.41, 0.44, c(186, 148, 108), nil), (0.37, 0.50, c(206, 170, 128), nil),
     ], true, nil, 1, 0.035)
 }
 
@@ -271,9 +279,9 @@ private func sentinelHiRes() -> ObjectBlueprint {
 }
 
 private func pedestalHiRes() -> ObjectBlueprint {
-    latheBlueprint(.pedestal, "PEDESTAL", 0.50, 16, [
-        (0.48, 0.00, c(68, 74, 90), nil), (0.46, 0.18, c(104, 112, 132), nil),
-        (0.42, 0.36, c(148, 158, 178), nil), (0.38, 0.50, c(218, 204, 162), nil),
+    latheBlueprint(.pedestal, "PEDESTAL", 1.0, 16, [
+        (0.48, 0.00, c(68, 74, 90), nil), (0.46, 0.36, c(104, 112, 132), nil),
+        (0.42, 0.72, c(148, 158, 178), nil), (0.38, 1.00, c(218, 204, 162), nil),
     ], true, nil, 1, 0.0)
 }
 

@@ -69,7 +69,9 @@ func atan2_256(_ dx: Double, _ dz: Double) -> Double {
     return remEuclid(rad * 256.0 / (2.0 * Double.pi), 256.0)
 }
 
-/// Geoff Crammond's 40-bit linear feedback shift register (seedNumberLFSR).
+/// The original's seed numbers (GetNextSeedNumber): a shift register of 33 bits held in five
+/// bytes, fed back from bits 19 and 32. Versions 1 and 2 tapped the bits next door, 20 and 33,
+/// so their landscapes were not the BBC's.
 public struct SeedLFSR {
     public var bytes: [UInt8] = [0, 0, 1, 0, 0]
 
@@ -84,40 +86,29 @@ public struct SeedLFSR {
         bytes[4] = 0x00
     }
 
-    @discardableResult mutating func stepBit() -> UInt8 {
-        let bit20 = (bytes[2] >> 4) & 1
-        let bit33 = (bytes[4] >> 1) & 1
-        let feedback = bit20 ^ bit33
-        var c = feedback
-        for i in 0 ..< 5 {
-            let nxt = (bytes[i] >> 7) & 1
-            bytes[i] = (bytes[i] << 1) | c
-            c = nxt
-        }
-        return feedback
-    }
-
     @discardableResult mutating func nextSeedNumber() -> UInt8 {
-        for _ in 0 ..< 8 { stepBit() }
+        for _ in 0 ..< 8 {
+            var carry = (bytes[2] >> 3 ^ bytes[4]) & 1
+            for i in 0 ..< 5 {
+                let out = bytes[i] >> 7
+                bytes[i] = bytes[i] << 1 | carry
+                carry = out
+            }
+        }
         return bytes[4]
     }
 
-    mutating func nextSeed0to22() -> Int {
-        let s = nextSeedNumber()
-        return Int(s & 0x07) + Int((s >> 3) & 0x0F)
+    mutating func next() -> Int { Int(nextSeedNumber()) }
+
+    mutating func upTo22() -> Int { let a = next(); return a & 7 + (a >> 3) & 15 }
+
+    mutating func upTo30() -> Int {
+        while true { let a = next() & 31; if a < 31 { return a } }
     }
 
-    mutating func nextSeed0to30() -> Int {
-        let s = nextSeedNumber()
-        return Int(s & 0x0F) + Int((s >> 4) & 0x0F)
-    }
-
-    mutating func nextSeedAsBCD() -> UInt8 {
-        for _ in 0 ..< 64 {
-            let s = nextSeedNumber()
-            if s & 0x0F <= 9 && (s >> 4) & 0x0F <= 9 { return s }
-        }
-        let s = nextSeedNumber()
-        return (((s >> 4) % 10) << 4) | ((s & 0x0F) % 10)
+    /// Two decimal digits.
+    mutating func digits() -> String {
+        let a = next()
+        return [a >> 4, a & 15].map { String($0 > 9 ? $0 - 6 : $0) }.joined()
     }
 }

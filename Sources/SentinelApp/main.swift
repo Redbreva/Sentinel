@@ -1,4 +1,5 @@
 import AppKit
+import BBCAppShell
 import BBCController
 import QuartzCore
 import SentinelCore
@@ -118,20 +119,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildMenu()
-        let size = NSSize(width: CGFloat(windowW), height: CGFloat(windowH))
-        window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable],
-                          backing: .buffered, defer: false)
-        window.title = "Sentinel"
-        window.collectionBehavior = [.fullScreenPrimary]
-        window.contentMinSize = NSSize(width: 512, height: 528)
-        window.contentAspectRatio = size
-        window.backgroundColor = .black
-        window.colorSpace = .sRGB
-        window.delegate = self
-        window.acceptsMouseMovedEvents = true
-        window.center()
+        // The collection's standard 1024x832 frame, enlarged to suit the screen
+        window = BBCAppShell.makeWindow(BBCWindowConfig(title: "Sentinel"), delegate: self)
 
-        view = GameView(frame: NSRect(origin: .zero, size: size))
+        view = GameView(frame: NSRect(origin: .zero, size: window.contentLayoutRect.size))
         view.app = self
         view.autoresizingMask = [.width, .height]
         window.contentView = view

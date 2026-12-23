@@ -46,20 +46,20 @@ public protocol Painter: AnyObject {
     func text(_ p: Pos2, _ align: Align2, _ s: String, _ size: Float, _ c: Color32)
     /// A closed path: filled (when fill is not transparent) and stroked on its centre line.
     func path(_ pts: [Pos2], fill: Color32, strokeWidth: Float, stroke: Color32)
-    /// The BBC picture, shown 4x with scanlines, filling `rect`.
+    /// The BBC picture, three lines to a pixel row with scanlines, filling `rect`.
     func bbcImage(_ rect: FRect, _ fb: PixelBuffer, scanlines: Bool)
 }
 
-/// The 1024x992 picture the Rust version uploaded as a texture: each BBC pixel 4x4, the
-/// fourth row dimmed to 77% when scanlines are on.
+/// The BBC picture as 600 lines of half pixels: three lines to a pixel row, the third dimmed
+/// to 77% when scanlines are on.
 public func bbcPresentPixels(_ fb: PixelBuffer, scanlines: Bool, _ body: (Int, Int, RGB) -> Void) {
     for ly in 0 ..< fb.h {
         for lx in 0 ..< fb.w {
             let c = fb.pixels[ly * fb.w + lx]
             let dim = scanlines ? RGB(asU8(Float(c.r) * 0.77), asU8(Float(c.g) * 0.77), asU8(Float(c.b) * 0.77)) : c
-            for dy in 0 ..< 4 {
-                let row = (dy == 3 && scanlines) ? dim : c
-                body(ly * 4 + dy, lx, row)
+            for dy in 0 ..< 3 {
+                let row = (dy == 2 && scanlines) ? dim : c
+                body(ly * 3 + dy, lx, row)
             }
         }
     }
@@ -94,13 +94,11 @@ public final class TracePainter: Painter {
         lines.append("PA 1 \(c(fill)) \(bitsF(strokeWidth)) \(c(stroke)) [\(pts.map(p).joined(separator: " "))]")
     }
     public func bbcImage(_ rect: FRect, _ fb: PixelBuffer, scanlines: Bool) {
-        var rows = [[RGB]](repeating: [RGB](repeating: RGB(0, 0, 0), count: fb.w), count: fb.h * 4)
+        var rows = [[RGB]](repeating: [RGB](repeating: RGB(0, 0, 0), count: fb.w), count: fb.h * 3)
         bbcPresentPixels(fb, scanlines: scanlines) { y, lx, col in rows[y][lx] = col }
         var h = FNV()
         for row in rows {
-            for col in row {
-                for _ in 0 ..< 4 { h.add(col.r); h.add(col.g); h.add(col.b) }
-            }
+            for col in row { h.add(col.r); h.add(col.g); h.add(col.b) }
         }
         lines.append("FB \(hex16(h.h))")
         lines.append("IM \(r(rect))")

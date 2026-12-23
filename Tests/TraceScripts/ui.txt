@@ -1,6 +1,6 @@
 # Title screen, hover over the key strip, Hi-Res and back
-10 move 50 1024
-20 move 140 1030
+10 move 50 800
+20 move 140 806
 25 move 500 400
 30 key f12
 60 key f12
@@ -124,10 +124,10 @@
 1535 pad btn 0
 1540 pad off
 # Clicking the key strip
-1560 click 469 1024
-1580 click 891 1024
-1600 click 891 1024
-1610 click 10 995
+1560 click 469 800
+1580 click 891 800
+1600 click 891 800
+1610 click 10 771
 1620 move 100 500
 # Hi-Res play, then other frame rates
 1630 key f12
