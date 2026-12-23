@@ -303,6 +303,11 @@ while let a = args.next() {
     switch a {
     case "--hires": hires = true
     case "--landscape": landscape = args.next().flatMap { Int($0) } ?? 0
+    case "--check":
+        // Draws one Hi-Res scene; the build script runs it to be sure that the app has all it needs.
+        let ok = SceneRenderer.shared?.image(.icon(), width: 256, height: 256) != nil
+        print(ok ? "Hi-Res display: OK" : "Hi-Res display: FAILED")
+        exit(ok ? 0 : 1)
     case "--icon":
         if let path = args.next() { Snapshot.writeIcon(to: path) }
         exit(0)

@@ -47,21 +47,21 @@ final class ScriptTests: XCTestCase {
 
     /// Title, secret codes, play, panning, sights, actions, pause, function keys, the lab,
     /// a controller, key-strip clicks, Hi-Res and other frame rates.
-    func testScriptedPlay() throws { check("ui", try play("ui", 3200), 73556, "a2228954b479da6d") }
+    func testScriptedPlay() throws { check("ui", try play("ui", 3200), 73556, "1dc78cd6d6d8f7a5") }
 
     /// A forced win and the records it saves, then a fresh start that reads them back.
     func testWinAndRecords() throws {
-        check("ui2", try play("ui2", 1650), 48704, "b6415e378b07abd8")
+        check("ui2", try play("ui2", 1650), 48704, "db44bc3b14a59b32")
         check("ui3", try play("ui3", 30), 778, "a019bf2427664260")
     }
 
     /// Landscape 4321 by its code, left to the enemies: game over, rumble, retry.
-    func testGameOver() throws { check("ui4", try play("ui4", 1330), 43444, "5f304db16110224b") }
+    func testGameOver() throws { check("ui4", try play("ui4", 1330), 43444, "b652fc501dfde184") }
 
     /// Landscape 0000 played and won with the game's own keys.
     func testWinningByPlay() throws {
         let log = try play("ui5", 1854)
         XCTAssertTrue(log.contains { $0.contains("LANDSCAPE 0000 CONQUERED!") })
-        check("ui5", log, 43693, "6de7f38235675b93")
+        check("ui5", log, 43693, "e9526ce7e90fce9d")
     }
 }

@@ -28,17 +28,6 @@ let bbcPalettes: [Palette] = [
     (blue, black, white, red), (blue, black, yellow, cyan), (blue, black, cyan, red), (blue, black, red, yellow),
 ]
 
-let hiresPalettes: [Palette] = [
-    (RGB(0, 0, 56), RGB(255, 255, 0), RGB(0, 210, 220), RGB(230, 55, 45)),
-    (RGB(8, 8, 16), RGB(40, 245, 60), RGB(240, 220, 30), RGB(45, 110, 250)),
-    (RGB(0, 0, 64), RGB(255, 255, 255), RGB(225, 50, 215), RGB(0, 215, 220)),
-    (RGB(10, 6, 12), RGB(255, 245, 40), RGB(30, 210, 65), RGB(235, 50, 50)),
-    (RGB(0, 28, 42), RGB(255, 65, 55), RGB(235, 240, 255), RGB(45, 115, 245)),
-    (RGB(18, 0, 48), RGB(0, 245, 245), RGB(245, 230, 40), RGB(215, 45, 200)),
-    (RGB(6, 12, 10), RGB(250, 65, 240), RGB(0, 215, 215), RGB(40, 215, 70)),
-    (RGB(28, 0, 8), RGB(255, 255, 255), RGB(250, 220, 35), RGB(225, 40, 40)),
-]
-
 public final class SentinelRenderer {
     public var hiresMode = false
     public var scanlinesEnabled = true
@@ -48,6 +37,16 @@ public final class SentinelRenderer {
     var rngState: UInt32 = 1986
 
     public init() {}
+
+    /// The landscape last shown behind the title or the code screen.
+    private var backdrop: LandscapeData?
+
+    private func landscape(_ number: Int) -> LandscapeData {
+        if let l = backdrop, l.landscapeNum == number { return l }
+        let l = generateLandscape(number)
+        backdrop = l
+        return l
+    }
 
     private func nextRand() -> Float {
         var x = rngState
@@ -63,8 +62,11 @@ public final class SentinelRenderer {
         return hiresMode
     }
 
-    /// Hi-Res: sky, then three colours for land and lettering.
-    static func palette(_ idx: Int) -> Palette { hiresPalettes[idx % hiresPalettes.count] }
+    /// Hi-Res lettering: black, then the landscape's three inks.
+    static func palette(_ idx: Int) -> Palette {
+        let (a, b, c) = moods[idx % moods.count].inks
+        return (black, a, b, c)
+    }
 
     /// Classic lettering is in the two colours that are not blue or black.
     private static func inks(_ idx: Int) -> Palette {
@@ -149,15 +151,6 @@ public final class SentinelRenderer {
         }
     }
 
-    private func drawPolyOutline(_ p: Painter, _ rect: FRect, _ pts: [(Float, Float)], _ col: RGB, _ strokeW: Float) {
-        if hiresMode {
-            let s = rect.width / frameW
-            p.path(pts.map { Self.mapPt(rect, $0.0, $0.1) }, fill: .transparent, strokeWidth: fmaxF(strokeW * s, 1.0), stroke: Self.c32(col))
-        } else {
-            fb.drawPolygonOutline(pts.map(Self.pix), col)
-        }
-    }
-
     // MARK: - 1. The landscape and the HUD
 
     public func renderGameplay(_ p: Painter, _ rect: FRect, _ sim: SentinelGameplay, paused: Bool) {
@@ -182,11 +175,20 @@ public final class SentinelRenderer {
 
     private func render3DScene(_ p: Painter, _ rect: FRect, _ sim: SentinelGameplay) {
         let cam = playerCamera(sim)
-        let pal = Self.palette(sim.landscape.paletteIndex)
-        if hiresMode { p.rectFilled(rect, 0, Self.c32(pal.0)) } else { bbcSky() }
-        drawLand(p, rect, sim.landscape, sim.objects.filter { $0.objId != sim.playerRobotId }, cam,
-                 aimed: sim.sightsVisible ? sim.lastGazeHit : nil)
-        if sim.sightsVisible { drawSights(p, rect, sim, cam, hiresMode ? pal.1 : bbcPalettes[sim.landscape.paletteIndex].2) }
+        let aimed = sim.sightsVisible ? sim.lastGazeHit : nil
+        if hiresMode {
+            var scene = Scene3D(cam, land: sim.landscape, mood: sim.landscape.paletteIndex, figures: sim.objects.map {
+                var f = Scene3D.Figure($0)
+                f.shadowOnly = $0.objId == sim.playerRobotId
+                return f
+            })
+            if let a = aimed, a.hitValid { scene.aim = .init(tx: a.tx, tz: a.tz, clear: a.surfaceVisible) }
+            p.scene(rect, scene)
+        } else {
+            bbcSky()
+            drawLand(sim.landscape, sim.objects.filter { $0.objId != sim.playerRobotId }, cam, aimed: aimed)
+        }
+        if sim.sightsVisible { drawSights(p, rect, sim, cam, hiresMode ? RGB(255, 255, 255) : bbcPalettes[sim.landscape.paletteIndex].2) }
     }
 
     /// Blue and black lines by turns.
@@ -194,8 +196,8 @@ public final class SentinelRenderer {
         for y in 0 ..< logicalH { fb.fillRect(0, y, logicalW / 2, 1, y & 1 == 0 ? black : blue) }
     }
 
-    /// The land and everything on it, farthest first.
-    private func drawLand(_ p: Painter, _ rect: FRect, _ land: LandscapeData, _ objects: [WorldObject], _ cam: Camera, aimed: GazeHit?, preview: Bool = false) {
+    /// The BBC's land and everything on it, farthest first.
+    private func drawLand(_ land: LandscapeData, _ objects: [WorldObject], _ cam: Camera, aimed: GazeHit?, preview: Bool = false) {
         // Looking steeply down, the tiles just behind the player are in sight as well.
         var queue: [(Double, TileInfo)] = []
         for tz in 0 ..< gridTiles {
@@ -210,38 +212,11 @@ public final class SentinelRenderer {
 
         for (_, tile) in queue {
             let isAimed = aimed.map { $0.hitValid && $0.tx == tile.tx && $0.tz == tile.tz } ?? false
-            if hiresMode {
-                hiresTile(p, rect, tile, cam, Self.palette(land.paletteIndex), isAimed ? aimed : nil)
-            } else {
-                bbcTile(tile, cam, bbcPalettes[land.paletteIndex], outlined: isAimed && aimed!.surfaceVisible)
-            }
+            bbcTile(tile, cam, bbcPalettes[land.paletteIndex], outlined: isAimed && aimed!.surfaceVisible)
             for o in (standing[tile.tz * gridTiles + tile.tx] ?? []).stableSorted(by: { $0.baseAltitude < $1.baseAltitude }) {
-                drawWorldObject(p, rect, o, cam, land.paletteIndex, scale: preview && o.objType != .pedestal ? 2 : 1)
+                drawWorldObject(o, cam, land.paletteIndex, scale: preview && o.objType != .pedestal ? 2 : 1)
             }
         }
-    }
-
-    private func hiresTile(_ p: Painter, _ rect: FRect, _ tile: TileInfo, _ cam: Camera, _ pal: Palette, _ aimed: GazeHit?) {
-        let (sky, col1, col2, col3) = pal
-        let tx = tile.tx, tz = tile.tz
-        let pts = cam.polygon([cam.seen(Double(tx), Double(tile.c00), Double(tz)),
-                               cam.seen(Double(tx) + 1.0, Double(tile.c10), Double(tz)),
-                               cam.seen(Double(tx) + 1.0, Double(tile.c11), Double(tz) + 1.0),
-                               cam.seen(Double(tx), Double(tile.c01), Double(tz) + 1.0)])
-        if pts.isEmpty { return }
-        let fillC: RGB
-        if tile.isFlat {
-            let boost = wrapU8(min(tile.baseAltitude * 4, 45))
-            let base = (tx + tz) & 1 == 0 ? col3 : col2
-            fillC = RGB(saturatingAddU8(base.r, boost), saturatingAddU8(base.g, boost), saturatingAddU8(base.b, boost))
-        } else {
-            let slopeDx = (tile.c10 + tile.c11) - (tile.c00 + tile.c01)
-            let slopeDz = (tile.c01 + tile.c11) - (tile.c00 + tile.c10)
-            let shade = clampD(0.62 + 0.08 * Double(slopeDx) - 0.06 * Double(slopeDz), 0.42, 0.88)
-            fillC = RGB(asU8(Double(col2.r) * shade), asU8(Double(col2.g) * shade), asU8(Double(col2.b) * shade))
-        }
-        drawPoly(p, rect, pts, fillC, sky, 1.0)
-        if let a = aimed { drawPolyOutline(p, rect, pts, a.surfaceVisible ? col1 : RGB(255, 80, 80), 2.0) }
     }
 
     /// The tile's corners as the player faces it: front left, front right, back right, back left.
@@ -293,66 +268,25 @@ public final class SentinelRenderer {
         }
     }
 
-    private func drawWorldObject(_ p: Painter, _ rect: FRect, _ obj: WorldObject, _ cam: Camera, _ palette: Int, scale: Double = 1) {
-        let hires = hiresMode
-        let bp = hires ? hiresBlueprint(obj.objType) : bbcBlueprint(obj.objType)
+    private func drawWorldObject(_ obj: WorldObject, _ cam: Camera, _ palette: Int, scale: Double = 1) {
+        let bp = bbcBlueprint(obj.objType)
         let cxObj = Double(obj.tx) + 0.5, czObj = Double(obj.tz) + 0.5
-        let wVerts = bp.worldVertices(cxObj, obj.baseAltitude, czObj, obj.yaw).map {
-            (cxObj + ($0.0 - cxObj) * scale, obj.baseAltitude + ($0.1 - obj.baseAltitude) * scale, czObj + ($0.2 - czObj) * scale)
+        let seen = bp.worldVertices(cxObj, obj.baseAltitude, czObj, obj.yaw).map {
+            cam.seen(cxObj + ($0.0 - cxObj) * scale, obj.baseAltitude + ($0.1 - obj.baseAltitude) * scale, czObj + ($0.2 - czObj) * scale)
         }
-        let seen = wVerts.map { cam.seen($0.0, $0.1, $0.2) }
-        let (sky, _, _, col3) = Self.palette(palette)
         let bbc = bbcPalettes[palette % bbcPalettes.count]
-        var polyList: [(Double, [(Float, Float)], RGB, RGB)] = []
-
+        var polyList: [(Double, [(Float, Float)], RGB)] = []
         for poly in bp.polygons {
             let corners = poly.vertexIndices.map { seen[$0] }
             let pts = cam.polygon(corners)
-            if pts.isEmpty { continue }
-            if !hires, Self.turnedAway(pts) { continue }
+            if pts.isEmpty || Self.turnedAway(pts) { continue }
             let avgDepth = corners.reduce(0.0) { $0 + $1.z } / Double(corners.count)
-
-            let fillC: RGB, edgeC: RGB
-            if hires {
-                if let baseOrig = poly.hiresRGB {
-                    let v0 = wVerts[poly.vertexIndices[0]], v1 = wVerts[poly.vertexIndices[1]], v2 = wVerts[poly.vertexIndices[2]]
-                    let e1 = (v1.0 - v0.0, v1.1 - v0.1, v1.2 - v0.2)
-                    let e2 = (v2.0 - v0.0, v2.1 - v0.1, v2.2 - v0.2)
-                    var nx = e1.1 * e2.2 - e1.2 * e2.1
-                    var ny = e1.2 * e2.0 - e1.0 * e2.2
-                    var nz = e1.0 * e2.1 - e1.1 * e2.0
-                    let nLen = (nx * nx + ny * ny + nz * nz).squareRoot()
-                    if nLen > 1e-6 {
-                        nx /= nLen; ny /= nLen; nz /= nLen
-                        let mx = (v0.0 + v1.0 + v2.0) / 3.0 - cxObj
-                        let my = (v0.1 + v1.1 + v2.1) / 3.0 - obj.baseAltitude
-                        let mz = (v0.2 + v1.2 + v2.2) / 3.0 - czObj
-                        if mx * nx + my * ny + mz * nz < 0.0 { nx = -nx; ny = -ny; nz = -nz }
-                    } else {
-                        nx = 0; ny = 1; nz = 0
-                    }
-                    let sunDot = nx * 0.56 + ny * 0.66 - nz * 0.50
-                    let shade = clampD(0.76 + 0.36 * sunDot + 0.08 * ny, 0.46, 1.24)
-                    let base = (poly.isFrontFace && obj.targetLocked) ? RGB(255, 240, 90) : baseOrig
-                    let r = asU8(clampD(Double(base.r) * shade, 0, 255))
-                    let g = asU8(clampD(Double(base.g) * shade, 0, 255))
-                    let b = asU8(clampD(Double(base.b) * shade, 0, 255))
-                    fillC = RGB(r, g, b)
-                    edgeC = RGB(asU8(Float(r) * 0.80), asU8(Float(g) * 0.80), asU8(Float(b) * 0.80))
-                } else {
-                    fillC = col3; edgeC = sky
-                }
-            } else {
-                fillC = [bbc.0, bbc.1, bbc.2, bbc.3][Int(poly.colourRole)]
-                edgeC = fillC
-            }
-            polyList.append((avgDepth, pts, fillC, edgeC))
+            polyList.append((avgDepth, pts, [bbc.0, bbc.1, bbc.2, bbc.3][Int(poly.colourRole)]))
         }
-
         polyList = polyList.stableSorted { $0.0 > $1.0 }
-        for (_, pts, fillC, edgeC) in polyList {
+        for (_, pts, fill) in polyList {
             if obj.ditherProgress > 0.0 && nextRand() < Float(obj.ditherProgress) * 0.55 { continue }
-            drawPoly(p, rect, pts, fillC, edgeC, 1.0)
+            fb.drawPolygonFilled(pts.map(Self.pix), fill, fill)
         }
     }
 
@@ -489,16 +423,21 @@ public final class SentinelRenderer {
         func block(_ bx: Float, _ by: Float, _ bw: Float, _ bh: Float, _ c: RGB) {
             p.rectFilled(FRect.fromMinSize(Self.mapPt(rect, x + bx * s, y + by * s), bw * s * sc, bh * s * sc), 0, Self.c32(c))
         }
+        /// The robot's long face: brow, drooping eyes, nose and mouth.
+        func head(_ metal: RGB, _ bright: RGB) {
+            shape([(0.3, 0.6), (5.7, 0.6), (5.5, 4), (6, 10), (0, 10), (0.5, 4)], metal)
+            block(0, 0.4, 6, 1.9, bright)
+            for side: Float in [-1, 1] { shape([(3 + side * 0.8, 3.1), (3 + side * 0.8, 5.0), (3 + side * 2.4, 5.6)], RGB(255, 60, 30)) }
+            block(2.6, 2.2, 0.8, 3.9, bright)
+            shape([(1.5, 7.2), (4.5, 7.2), (5.2, 8.5), (0.8, 8.5)], RGB(30, 30, 36))
+        }
         switch kind {
-        case "golden_robot":
-            shape([(3, 0), (6, 3), (4, 10), (2, 10), (0, 3)], RGB(250, 208, 68))
-            block(2, 2, 2, 2, RGB(255, 80, 60))
-        case "robot":
-            shape([(3, 1), (6, 4), (4, 10), (2, 10), (0, 4)], RGB(192, 206, 224))
-            block(2, 3, 2, 2, RGB(40, 225, 255))
+        case "golden_robot": head(RGB(250, 208, 68), RGB(255, 236, 150))
+        case "robot": head(RGB(160, 166, 178), RGB(214, 220, 230))
         case "boulder":
-            block(0, 4, 6, 6, RGB(166, 128, 90))
-            block(0, 3.5, 6, 1, RGB(208, 172, 130))
+            shape([(1.2, 4), (4.8, 4), (6, 6.4), (5, 10), (1, 10), (0, 6.6)], RGB(140, 120, 104))
+            shape([(1.2, 4), (4.8, 4), (3.9, 6), (1.7, 6)], RGB(206, 186, 164))
+            shape([(4.8, 4), (6, 6.4), (5, 10), (3.9, 6)], RGB(176, 154, 134))
         default:
             shape([(3, 1), (6, 7), (0, 7)], RGB(56, 178, 68))
             block(2, 7, 2, 3, RGB(124, 78, 40))
@@ -525,22 +464,73 @@ public final class SentinelRenderer {
 
     // MARK: - 2. Title, preview, secret code, outcome and the lab
 
+    /// The land seen from a point circling the tower at that heading, with someone on top
+    /// facing the player. The tower's foot falls 184 points below cy when 7 tiles away.
+    private func towerScene(_ p: Painter, _ rect: FRect, _ land: LandscapeData, _ who: ObjectType, from yaw: Double,
+                            distance: Double, height: Double, cy: Double) {
+        let (tx, tz) = land.sentinelTile
+        let foot = Double(land.corners[tz][tx])
+        let cam = Camera(x: Double(tx) + 0.5 - distance * sinAngle(yaw), y: foot + height, z: Double(tz) + 0.5 - distance * cosAngle(yaw),
+                         sinYaw: sinAngle(yaw), cosYaw: cosAngle(yaw), sinPitch: 0, cosPitch: 1,
+                         cx: Double(frameW) / 2, cy: cy, focal: 1290, clip: (0, 0, Double(frameW), Double(frameH)))
+        let others = land.initialObjects.filter { ![.sentinel, .robot].contains($0.objType) }
+        let top = WorldObject(0, who, tx, tz, foot + pedestalHeight, yaw + 128)
+        p.scene(rect, Scene3D(cam, land: land, mood: land.paletteIndex, figures: (others + [top]).map { Scene3D.Figure($0) }))
+    }
+
+    /// The whole land from the BBC's viewpoint: 62 tiles in front, 33 up, its pitch angle -22.
+    private func overviewCamera() -> Camera {
+        let pitch = (-22.0 + View.middlePitch) / 128.0 * Double.pi
+        return Camera(x: 15.5, y: 33, z: -61.5, sinYaw: 0, cosYaw: 1, sinPitch: sin(pitch), cosPitch: cos(pitch),
+                      cx: Double(frameW) / 2, cy: hiresMode ? 384 : 300, focal: Double(frameW) / 2 / View.halfWidth,
+                      clip: (0, 0, Double(frameW), Double(hiresMode ? frameH : viewH)))
+    }
+
+    /// The land with its enemies, twice their size, facing the player.
+    private func overview(_ p: Painter, _ rect: FRect, _ land: LandscapeData) {
+        let onShow = land.initialObjects.filter { [.sentinel, .sentry, .pedestal].contains($0.objType) }.map {
+            var o = $0
+            o.yaw = 128
+            return o
+        }
+        if hiresMode {
+            var scene = Scene3D(overviewCamera(), land: land, mood: land.paletteIndex,
+                                figures: onShow.map { Scene3D.Figure($0, scale: $0.objType == .pedestal ? 1 : 2) })
+            scene.haze = 0.0012
+            scene.dip = 0.33
+            scene.focus = 0
+            p.scene(rect, scene)
+        } else {
+            drawLand(land, onShow, overviewCamera(), aimed: nil, preview: true)
+        }
+    }
+
+    /// Darkens a band across the screen, for lettering to stand on, fading out over 24 points
+    /// at an edge that is not the screen's own.
+    private static func shade(_ p: Painter, _ rect: FRect, _ top: Float, _ bottom: Float, _ alpha: Float = 150) {
+        let s = rect.width / frameW
+        func band(_ a: Float, _ b: Float, _ strength: Float) {
+            p.rectFilled(FRect.fromMinSize(mapPt(rect, 0, a), frameW * s, (b - a) * s), 0, Color32(0, 0, 0, UInt8(alpha * strength)))
+        }
+        let steps = 12
+        for i in 0 ..< steps {
+            let t = (Float(i) + 0.5) / Float(steps), at = Float(i) * 2
+            if top > 0 { band(top - 24 + at, top - 22 + at, t * t * (3 - 2 * t)) }
+            if bottom < frameH { band(bottom + 22 - at, bottom + 24 - at, t * t * (3 - 2 * t)) }
+        }
+        band(top, bottom, 1)
+    }
+
     public func renderTitleScreen(_ p: Painter, _ rect: FRect, selectedLandscape: Int, secretCode: String, turntableYaw: Double,
                                   highLandscape: Int, conqueredCount: Int, controllerName: String) {
         let hires = hiresMode
-        let (_, col1, col2, col3) = Self.palette(0)
-        // The figure on its tower: in the middle in Hi-Res, on the right on the BBC.
-        let ped = WorldObject(1, .pedestal, 0, 0, 0.0, 128 + (hires ? turntableYaw : 0))
-        let sent = WorldObject(2, .sentinel, 0, 0, pedestalHeight, 128 + (hires ? turntableYaw : 16 * sinAngle(turntableYaw)))
-        let cam = Camera(x: 0.5, y: 1.6, z: -5.2, sinYaw: 0, cosYaw: 1, sinPitch: -0.05, cosPitch: 0.9987,
-                         cx: hires ? 512 : 880, cy: hires ? 326 : 170, focal: hires ? 700 : 950,
-                         clip: (0, 0, Double(frameW), Double(hires ? frameH : viewH)))
-        if hires { p.rectFilled(rect, 0, .black) } else { fb.fill(blue) }
-        drawWorldObject(p, rect, ped, cam, 7)
-        drawWorldObject(p, rect, sent, cam, 7)
-
+        let (_, col1, col2, col3) = Self.palette(hires ? landscape(remEuclid(selectedLandscape, 10000)).paletteIndex : 0)
         let land = zeroPad(selectedLandscape, 4)
         if hires {
+            // Swinging round the Sentinel on the landscape chosen. It keeps its eyes on the player.
+            towerScene(p, rect, landscape(remEuclid(selectedLandscape, 10000)), .sentinel, from: 26 + 34 * sinAngle(turntableYaw), distance: 7, height: 1.15, cy: 330)
+            Self.shade(p, rect, 0, 128)
+            Self.shade(p, rect, 552, frameH)
             Self.drawHiresText(p, rect, "ACORNSOFT / FIREBIRD (1986)", frameW * 0.5, 22.0, col2, 16.0, .centerTop)
             Self.drawHiresText(p, rect, "T H E   S E N T I N E L", frameW * 0.5, 50.0, col1, 36.0, .centerTop)
             Self.drawHiresText(p, rect, "BY GEOFF CRAMMOND — BBC MICRO MODEL B EDITION", frameW * 0.5, 98.0, col3, 15.0, .centerTop)
@@ -557,6 +547,11 @@ public final class SentinelRenderer {
                 Self.drawHiresText(p, rect, line, frameW * 0.5, frameH - 126.0 + Float(i) * 28.0, RGB(235, 235, 235), 14.0, .centerTop)
             }
         } else {
+            let cam = Camera(x: 0.5, y: 1.6, z: -5.2, sinYaw: 0, cosYaw: 1, sinPitch: -0.05, cosPitch: 0.9987,
+                             cx: 880, cy: 170, focal: 950, clip: (0, 0, Double(frameW), Double(viewH)))
+            fb.fill(blue)
+            drawWorldObject(WorldObject(1, .pedestal, 0, 0, 0.0, 128), cam, 7)
+            drawWorldObject(WorldObject(2, .sentinel, 0, 0, pedestalHeight, 128 + 16 * sinAngle(turntableYaw)), cam, 7)
             fb.drawText("ACORNSOFT / FIREBIRD 1986", 12, 6, yellow, 1, false)
             for (i, word) in ["THE", "SENTINEL"].enumerated() {
                 let y = 24 + i * 38
@@ -578,32 +573,20 @@ public final class SentinelRenderer {
     public func renderPreviewScreen(_ p: Painter, _ rect: FRect, _ sim: SentinelGameplay) {
         let hires = hiresMode
         let (_, col1, col2, col3) = hires ? Self.palette(sim.landscape.paletteIndex) : Self.inks(sim.landscape.paletteIndex)
-        if hires { p.rectFilled(rect, 0, .black) } else { fb.fill(black) }
-        var stars = SeedLFSR(sim.landscape.landscapeNum)
-        for _ in 0 ..< 120 {
-            let x = stars.next() * 4 + stars.next() & 3, y = stars.next() * 3 + stars.next() & 3
-            if hires {
-                p.circleFilled(Self.mapPt(rect, Float(x), Float(y)), 1.2 * rect.width / frameW, Color32(210, 215, 235))
-            } else {
+        if !hires {
+            fb.fill(black)
+            var stars = SeedLFSR(sim.landscape.landscapeNum)
+            for _ in 0 ..< 120 {
+                let x = stars.next() * 4 + stars.next() & 3, y = stars.next() * 3 + stars.next() & 3
                 fb.setAt(x * 5 / 32, y / 3, col1)
             }
         }
-
-        // The BBC's viewpoint: 62 tiles in front, 33 up, its pitch angle -22. The enemies, twice
-        // their size, face it.
-        let pitch = (-22.0 + View.middlePitch) / 128.0 * Double.pi
-        let cam = Camera(x: 15.5, y: 33, z: -61.5, sinYaw: 0, cosYaw: 1, sinPitch: sin(pitch), cosPitch: cos(pitch),
-                         cx: Double(frameW) / 2, cy: hires ? 384 : 300, focal: Double(frameW) / 2 / View.halfWidth,
-                         clip: (0, 0, Double(frameW), Double(hires ? frameH : viewH)))
-        let onShow = sim.landscape.initialObjects.filter { [.sentinel, .sentry, .pedestal].contains($0.objType) }.map {
-            var o = $0
-            o.yaw = 128
-            return o
-        }
-        drawLand(p, rect, sim.landscape, onShow, cam, aimed: nil, preview: true)
+        overview(p, rect, sim.landscape)
 
         let enemies = sim.landscape.enemyCount > 1 ? "THE SENTINEL + \(sim.landscape.enemyCount - 1) SENTR\(sim.landscape.enemyCount == 2 ? "Y" : "IES")" : "THE SENTINEL ONLY (NO SENTRIES)"
         if hires {
+            Self.shade(p, rect, 0, 104)
+            Self.shade(p, rect, frameH - 66, frameH)
             Self.drawHiresText(p, rect, "LANDSCAPE \(sim.landscape.landscapeStr)", frameW * 0.5, 28.0, col1, 28.0, .centerTop)
             Self.drawHiresText(p, rect, "SECRET CODE: \(sim.landscape.secretCode)   |   \(enemies)", frameW * 0.5, 68.0, col2, 16.0, .centerTop)
             Self.drawHiresText(p, rect, "PRESS SPACE OR RETURN TO ENTER LANDSCAPE", frameW * 0.5, frameH - 46.0, col1, 18.0, .centerTop)
@@ -619,8 +602,14 @@ public final class SentinelRenderer {
     public func renderSecretCodeScreen(_ p: Painter, _ rect: FRect, landscapeInput: String, codeInput: String, editingField: Int,
                                        errorMsg: String, hintCode: String) {
         let hires = hiresMode
-        let (_, col1, col2, col3) = hires ? Self.palette(2) : Self.inks(7)
-        if hires { p.rectFilled(rect, 0, .black) } else { fb.fill(RGB(0, 0, 0)) }
+        let typed = landscape(remEuclid(Int(landscapeInput) ?? 0, 10000))
+        let (_, col1, col2, col3) = hires ? Self.palette(typed.paletteIndex) : Self.inks(7)
+        if hires {
+            overview(p, rect, typed)
+            Self.shade(p, rect, 0, frameH, 165)
+        } else {
+            fb.fill(RGB(0, 0, 0))
+        }
 
         let landPadded = padRight(landscapeInput, 4, "_")
         let codePadded = padRight(codeInput, 8, "_")
@@ -652,19 +641,29 @@ public final class SentinelRenderer {
     public func renderVictoryOrGameOver(_ p: Painter, _ rect: FRect, _ sim: SentinelGameplay) {
         let hires = hiresMode
         let (_, col1, col2, col3) = hires ? Self.palette(sim.landscape.paletteIndex) : Self.inks(sim.landscape.paletteIndex)
-        if hires { p.rectFilled(rect, 0, .black) } else { fb.fill(RGB(0, 0, 0)) }
+        if hires {
+            // The robot in the Sentinel's place, or the Sentinel close to.
+            if sim.levelWon {
+                towerScene(p, rect, sim.landscape, .robot, from: 26, distance: 7, height: 1.15, cy: 200)
+            } else {
+                towerScene(p, rect, sim.landscape, .sentinel, from: 26, distance: 3.4, height: 1.2, cy: 425)
+            }
+            Self.shade(p, rect, sim.levelWon ? 416 : 486, frameH, 170)
+        } else {
+            fb.fill(RGB(0, 0, 0))
+        }
 
         if sim.levelWon {
             let next = zeroPad(sim.nextLandscapeNum, 4)
             if hires {
-                Self.drawHiresText(p, rect, "LANDSCAPE \(sim.landscape.landscapeStr) CONQUERED!", frameW * 0.5, 110.0, col1, 32.0, .centerTop)
-                Self.drawHiresText(p, rect, "REMAINING ENERGY BONUS: +\(sim.playerEnergy) LANDSCAPES", frameW * 0.5, 180.0, col2, 20.0, .centerTop)
-                Self.drawHiresText(p, rect, "NEXT LANDSCAPE: \(next)", frameW * 0.5, 260.0, col3, 26.0, .centerTop)
-                Self.drawHiresText(p, rect, "SECRET CODE: \(sim.nextSecretCode)", frameW * 0.5, 320.0, col1, 30.0, .centerTop)
+                Self.drawHiresText(p, rect, "LANDSCAPE \(sim.landscape.landscapeStr) CONQUERED!", frameW * 0.5, 434.0, col1, 32.0, .centerTop)
+                Self.drawHiresText(p, rect, "REMAINING ENERGY BONUS: +\(sim.playerEnergy) LANDSCAPES", frameW * 0.5, 488.0, col2, 20.0, .centerTop)
+                Self.drawHiresText(p, rect, "NEXT LANDSCAPE: \(next)", frameW * 0.5, 526.0, col3, 26.0, .centerTop)
+                Self.drawHiresText(p, rect, "SECRET CODE: \(sim.nextSecretCode)", frameW * 0.5, 568.0, col1, 30.0, .centerTop)
                 if sim.usedTrainingOnLevel || sim.trainingMode {
-                    Self.drawHiresText(p, rect, "TRAINING MODE — HIGH SCORE NOT RECORDED", frameW * 0.5, 385.0, col3, 18.0, .centerTop)
+                    Self.drawHiresText(p, rect, "TRAINING MODE — HIGH SCORE NOT RECORDED", frameW * 0.5, 622.0, col3, 18.0, .centerTop)
                 }
-                Self.drawHiresText(p, rect, "PRESS SPACE OR RETURN TO ADVANCE TO NEXT LANDSCAPE", frameW * 0.5, frameH - 90.0, col2, 16.0, .centerTop)
+                Self.drawHiresText(p, rect, "PRESS SPACE OR RETURN TO ADVANCE TO NEXT LANDSCAPE", frameW * 0.5, frameH - 80.0, col2, 16.0, .centerTop)
             } else {
                 fb.drawText("LANDSCAPE \(sim.landscape.landscapeStr) WON!", logicalW / 2, 24, col1, 2, true)
                 fb.drawText("ENERGY SKIP: +\(sim.playerEnergy) LEVELS", logicalW / 2, 56, col2, 1, true)
@@ -677,10 +676,10 @@ public final class SentinelRenderer {
                 fb.drawText("PRESS SPACE FOR NEXT LEVEL", logicalW / 2, logicalH - 22, col1, 1, true)
             }
         } else if hires {
-            Self.drawHiresText(p, rect, "Y O U   H A V E   B E E N   A B S O R B E D", frameW * 0.5, 140.0, col3, 28.0, .centerTop)
-            Self.drawHiresText(p, rect, sim.gameOverReason, frameW * 0.5, 220.0, col1, 18.0, .centerTop)
-            Self.drawHiresText(p, rect, "LANDSCAPE \(sim.landscape.landscapeStr) SECRET CODE: \(sim.landscape.secretCode)", frameW * 0.5, 280.0, col2, 18.0, .centerTop)
-            Self.drawHiresText(p, rect, "PRESS SPACE TO RETRY LANDSCAPE   |   ESC FOR TITLE", frameW * 0.5, frameH - 90.0, col1, 16.0, .centerTop)
+            Self.drawHiresText(p, rect, "Y O U   H A V E   B E E N   A B S O R B E D", frameW * 0.5, 508.0, col3, 28.0, .centerTop)
+            Self.drawHiresText(p, rect, sim.gameOverReason, frameW * 0.5, 566.0, col1, 18.0, .centerTop)
+            Self.drawHiresText(p, rect, "LANDSCAPE \(sim.landscape.landscapeStr) SECRET CODE: \(sim.landscape.secretCode)", frameW * 0.5, 606.0, col2, 18.0, .centerTop)
+            Self.drawHiresText(p, rect, "PRESS SPACE TO RETRY LANDSCAPE   |   ESC FOR TITLE", frameW * 0.5, frameH - 80.0, col1, 16.0, .centerTop)
         } else {
             fb.drawText("ABSORBED!", logicalW / 2, 36, col3, 2, true)
             fb.drawText(String(sim.gameOverReason.prefix(44)), logicalW / 2, 76, col1, 1, true)
@@ -726,7 +725,7 @@ public final class SentinelRenderer {
                            mapX, mapY + Float(gridTiles) * (cell + 1.0) + 12.0, col2, 12.0, .leftTop)
 
         let rx: Float = 520
-        let bpH = hiresBlueprint(labType).boundingHeight
+        let bpH = hiresHeight(labType)
         let lfsrHex = sim.lfsr.bytes.map { "0x" + padLeft(String($0, radix: 16, uppercase: true), 2, "0") }
         let info = [
             "LANDSCAPE NUMBER (BCD):  \(sim.landscape.landscapeStr) (0x\(zeroPad(sim.landscape.landscapeNum, 4)))",
@@ -747,9 +746,9 @@ public final class SentinelRenderer {
         let demo = WorldObject(999, labType, 0, 0, 0.0, labYaw)
         // Drawn as a 1024-wide screen of its own, shrunk into the panel.
         let zoom = 1024.0 / 440.0
-        let cam = Camera(x: 0.5, y: 0.75, z: -1.95, sinYaw: 0, cosYaw: 1, sinPitch: -0.08, cosPitch: 0.996,
-                         cx: 512, cy: 220 * zoom, focal: 380 * zoom, clip: (8, 8, 1016, 380 * zoom - 8))
-        drawWorldObject(p, preview, demo, cam, sim.landscape.paletteIndex)
+        let cam = Camera(x: 0.5, y: 0.90, z: -1.95, sinYaw: 0, cosYaw: 1, sinPitch: sin(-0.13), cosPitch: cos(-0.13),
+                         cx: 512, cy: 190 * zoom, focal: 660 * zoom, clip: (8, 8, 1016, 380 * zoom - 8))
+        p.scene(preview, Scene3D(cam, land: nil, mood: sim.landscape.paletteIndex, figures: [Scene3D.Figure(demo)]))
 
         Self.drawHiresText(p, rect, "KEYS 1-7 : SELECT 3D OBJECT BLUEPRINT   |   N / P : NEXT / PREV LANDSCAPE   |   ESC / F3 : RETURN",
                            frameW * 0.5, frameH - 42.0, col1, 14.0, .centerTop)

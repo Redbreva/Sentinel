@@ -15,7 +15,7 @@
 | `T` | Create a tree (1 energy) |
 | `B` | Create a boulder (2 energy); boulders stack |
 | `R` | Create a robot (3 energy) |
-| `Q` | Transfer into the robot the sights are on, or onto the empty pedestal |
+| `Q` | Transfer into the robot the sights are on, including one you have put on the Sentinel's empty tower |
 | `H` | Hyperspace (3 energy) |
 | `P` | Pause / resume (`Space` also resumes) |
 | `-` / `[` | Aiming speed down |
@@ -43,7 +43,7 @@ Press the key, or click its button on the red strip under the picture. Each butt
 | `F9` | HYPERSP (H) | Hyperspace |
 | `F10` | FULLSCREEN | Full screen on / off |
 | `F11` | TRAINING | Training mode: 25 energy, a tenth of the drain, slower meanies, no records |
-| `F12` | RENDERER | BBC picture and beeps, or Hi-Res picture and soft sounds |
+| `F12` | RENDERER | BBC picture and beeps, or the Hi-Res 3D picture and soft sounds |
 
 ## Xbox and PlayStation Controllers
 

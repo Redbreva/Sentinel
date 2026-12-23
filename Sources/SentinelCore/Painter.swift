@@ -48,6 +48,8 @@ public protocol Painter: AnyObject {
     func path(_ pts: [Pos2], fill: Color32, strokeWidth: Float, stroke: Color32)
     /// The BBC picture, three lines to a pixel row with scanlines, filling `rect`.
     func bbcImage(_ rect: FRect, _ fb: PixelBuffer, scanlines: Bool)
+    /// A Hi-Res view in three dimensions, its frame laid out on `rect` as a 1024-wide screen.
+    func scene(_ rect: FRect, _ s: Scene3D)
 }
 
 /// The BBC picture as 600 lines of half pixels: three lines to a pixel row, the third dimmed
@@ -93,6 +95,7 @@ public final class TracePainter: Painter {
     public func path(_ pts: [Pos2], fill: Color32, strokeWidth: Float, stroke: Color32) {
         lines.append("PA 1 \(c(fill)) \(bitsF(strokeWidth)) \(c(stroke)) [\(pts.map(p).joined(separator: " "))]")
     }
+    public func scene(_ rect: FRect, _ s: Scene3D) { lines.append(s.described) }
     public func bbcImage(_ rect: FRect, _ fb: PixelBuffer, scanlines: Bool) {
         var rows = [[RGB]](repeating: [RGB](repeating: RGB(0, 0, 0), count: fb.w), count: fb.h * 3)
         bbcPresentPixels(fb, scanlines: scanlines) { y, lx, col in rows[y][lx] = col }

@@ -28,8 +28,10 @@ let package = Package(
                 .product(name: "BBCIconMask", package: "BBCGameKit"),
             ],
             path: "Sources/SentinelApp",
+            resources: [.copy("Resources")],
             linkerSettings: [
                 .linkedFramework("AppKit"),
+                .linkedFramework("Metal"),
                 .linkedFramework("AVFoundation"),
                 .linkedFramework("GameController"),
                 .linkedFramework("CoreHaptics")

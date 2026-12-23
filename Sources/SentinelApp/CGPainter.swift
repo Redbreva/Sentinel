@@ -105,6 +105,27 @@ final class CGPainter: Painter {
         else { ctx.beginPath() }
     }
 
+    /// A Hi-Res scene, drawn by Metal at the display's own sharpness.
+    func scene(_ rect: FRect, _ s: Scene3D) {
+        let k = rect.width / frameW
+        let r = CGRect(x: CGFloat(rect.left + s.frame.x * k), y: CGFloat(rect.top + s.frame.y * k),
+                       width: CGFloat((s.frame.z - s.frame.x) * k), height: CGFloat((s.frame.w - s.frame.y) * k))
+        guard r.width >= 1, r.height >= 1 else { return }
+        let sharp = min(abs(ctx.userSpaceToDeviceSpaceTransform.a), 2600 / r.width)
+        guard let img = SceneRenderer.shared?.image(s, width: Int((r.width * sharp).rounded()), height: Int((r.height * sharp).rounded())) else {
+            let c = moods[s.mood].low
+            ctx.setFillColor(CGColor(srgbRed: CGFloat(c.x.squareRoot()), green: CGFloat(c.y.squareRoot()), blue: CGFloat(c.z.squareRoot()), alpha: 1))
+            ctx.fill(r)
+            return
+        }
+        ctx.saveGState()
+        ctx.interpolationQuality = .medium
+        ctx.translateBy(x: r.minX, y: r.maxY)
+        ctx.scaleBy(x: 1, y: -1)
+        ctx.draw(img, in: CGRect(origin: .zero, size: r.size))
+        ctx.restoreGState()
+    }
+
     /// The BBC picture, stretched to its shape without smoothing.
     func bbcImage(_ rect: FRect, _ fb: PixelBuffer, scanlines: Bool) {
         let w = fb.w, h = fb.h * 3

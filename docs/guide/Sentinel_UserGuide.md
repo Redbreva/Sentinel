@@ -1,14 +1,14 @@
 ---
 title: Sentinel
 subtitle: macOS Native Edition — Version 2.2
-cover: ../06_hires_sights.png
-cover_alt: Sights up on a chequered landscape in Hi-Res mode
+cover: ../11_hires_vista.png
+cover_alt: The Sentinel on its tower on landscape 6500, in Hi-Res
 palette: 006A80 0091AD DDF3F7
 ---
 
 A native macOS recreation of Geoff Crammond’s 1986 BBC Micro classic **The Sentinel** (Firebird), built in Swift with AppKit, AVFoundation, GameController, and CoreHaptics — zero external dependencies, and nothing is downloaded.
 
-You stand on a chequered landscape with a little energy and no weapons, while high on the tallest peak the Sentinel slowly turns, draining anything it sees. Climb above it unseen, absorb it, and take its place — then jump ahead across **10,000 landscapes**. Switch at any time (**F12**) between the modern **Hi-Res** picture and softer sounds, or the authentic **1986 BBC Model B Mode 5** view and beeps.
+You stand on a chequered landscape with a little energy and no weapons, while high on the tallest peak the Sentinel slowly turns, draining anything it sees. Climb above it unseen, absorb it, and take its place — then jump ahead across **10,000 landscapes**. Switch at any time (**F12**) between the modern **Hi-Res** picture, in live 3D with sunlight and shadows, and softer sounds, or the authentic **1986 BBC Model B Mode 5** view and beeps.
 
 # Background
 
@@ -18,7 +18,7 @@ You stand on a chequered landscape with a little energy and no weapons, while hi
 
 ## This Edition
 
-This remake reproduces the exact landscape generator and secret codes documented in Mark Moxon’s disassembly (`thesentinel.bbcelite.com`). Alongside the faithful BBC Micro **12.5 fps** experience, it adds a full **Hi-Res renderer** with softer modern sounds, **60 fps** mode, a **Training mode** (**F11**), adjustable aiming speed, DualSense / Xbox controller support with rumble, and an interactive **Experiment Lab** (**F3**).
+This remake reproduces the BBC version’s landscapes, secret codes, heights, wide picture and enemy tactics, as documented in Mark Moxon’s disassembly (`thesentinel.bbcelite.com`). Alongside the faithful BBC Micro **12.5 fps** experience, it adds a **Hi-Res 3D display** with softer modern sounds, **60 fps** mode, a **Training mode** (**F11**), adjustable aiming speed, DualSense / Xbox controller support with rumble, and an interactive **Experiment Lab** (**F3**).
 
 \pagebreak
 
@@ -26,8 +26,8 @@ This remake reproduces the exact landscape generator and secret codes documented
 
 | ![The title screen, BBC picture](../00_bbc_title.png) | ![The title screen in Hi-Res](../01_hires_title.png) | ![Entering a secret code](../02_secret_code.png) |
 |---|---|---|
-| ![The preview, BBC picture](../03_bbc_preview.png) | ![The preview in Hi-Res](../04_hires_preview.png) | ![Landscape 0000, BBC picture](../05_bbc_landscape.png) |
-| ![Sights up, in Hi-Res](../06_hires_sights.png) | ![The experiment lab](../07_hires_lab.png) | ![A landscape conquered](../09_hires_victory.png) |
+| ![The preview, BBC picture](../03_bbc_preview.png) | ![The preview in Hi-Res](../04_hires_preview.png) | ![The experiment lab](../07_hires_lab.png) |
+| ![Landscape 0000, BBC picture](../05_bbc_landscape.png) | ![The same view in Hi-Res](../06_hires_sights.png) | ![A landscape conquered](../09_hires_victory.png) |
 
 \pagebreak
 
@@ -35,7 +35,7 @@ This remake reproduces the exact landscape generator and secret codes documented
 
 ## Title Screen, Secret Codes & Preview
 
-The title screen shows the Sentinel turning on its pedestal, your upcoming landscape and its secret code, and your best record. Press **Space** or **Return** to start, or **C** (**F2**) to choose another landscape (type its 4-digit number and 8-digit code, or press **Tab** to autofill the code). Before entering a landscape, an overhead **Preview** shows the terrain and sentry count — study it carefully, then press **Space** or **Return**.
+The title screen shows the Sentinel on its tower, your upcoming landscape and its secret code, and your best record. Press **Space** or **Return** to start, or **C** (**F2**) to choose another landscape (type its 4-digit number and 8-digit code, or press **Tab** to autofill the code). Before entering a landscape, an overhead **Preview** shows the terrain and sentry count — study it carefully, then press **Space** or **Return**. The colours tell you how many enemies there are: each number from one to eight has its own, and in Hi-Res its own sky.
 
 ## Looking Around & Energy
 
@@ -61,12 +61,12 @@ Everything on the landscape is made of energy (you begin with **10**):
 
 - **Sentinel & Sentries:** They turn slowly on high points. If one sees the square you stand on, it drains your energy unit by unit (reappearing elsewhere as trees) until you are absorbed. If it sees only your robot’s head, it eventually turns a nearby tree into a **Meanie**, which forces you to hyperspace if it spots you while you have 3+ energy.
 - **Hyperspace (H):** Costs **3 energy** and teleports you to a random empty, flat square no higher than your current perch.
-- **Conquering a Landscape:** Climb until you can see the Sentinel’s square, **absorb** it, then **transfer** onto its empty pedestal. Your remaining energy determines how far ahead you jump (up to 99 landscapes).
+- **Conquering a Landscape:** Climb until you can see the Sentinel’s square, **absorb** it, then put a robot on its empty tower and **transfer** into it. Your remaining energy determines how far ahead you jump (up to 99 landscapes).
 - **Pause:** Press **P** (and **P** or **Space** to resume), or **Esc** to return to the title screen.
 
 ## The Experiment Lab & Training Mode
 
-- **Experiment Lab (F3):** Inspect how the current landscape was generated — height map with flat squares in green, generator seeds, and all seven 3D objects turning on a pedestal (**1**–**7** choose object, **N** / **P** change landscape, **Esc** / **F3** close).
+- **Experiment Lab (F3):** Inspect how the current landscape was generated — height map with flat squares in green, generator seeds, and all seven 3D objects turning (**1**–**7** choose object, **N** / **P** change landscape, **Esc** / **F3** close).
 - **Training Mode (F11):** Start with **25 energy**, 10× slower enemy drain, and slower meanies (training victories do not count toward saved records).
 
 ## Quick Tips
@@ -91,7 +91,7 @@ Along the top sit your energy icons (gold robot = 15, robot = 3, boulder = 2, tr
 | F5 | FRAME RATE | 60 fps or BBC’s 12.5 fps |
 | F6 | SIGHTS | Raise or lower sights |
 | F7 | ABSORB (A) | Absorb targeted object |
-| F8 | TRANSFER (Q) | Transfer into targeted robot or pedestal |
+| F8 | TRANSFER (Q) | Transfer into targeted robot |
 | F9 | HYPERSP (H) | Hyperspace (costs 3 energy) |
 | F10 | FULLSCREEN | Toggle full screen |
 | F11 | TRAINING | Toggle training mode |
@@ -141,7 +141,7 @@ Supported controllers rumble when you are absorbed.
 
 # Display, Audio & Saves
 
-- **BBC vs. Hi-Res (F12):** Switch between the authentic 256 × 248 BBC Mode 5 picture with scanlines and beeps, and the full-resolution Hi-Res renderer with softer sounds. The first time you play, the game starts in the BBC picture; after that it starts in whichever you used last.
+- **BBC vs. Hi-Res (F12):** Switch between the authentic 160 × 200 BBC Mode 5 picture with scanlines and beeps, and the full-resolution Hi-Res 3D display with softer sounds. The first time you play, the game starts in the BBC picture; after that it starts in whichever you used last.
 - **Frame Rate (F5):** Toggle smooth **60 fps** or the BBC Micro’s authentic **12.5 fps**.
 - **Window & Full Screen:** Aspect-locked resizing; press **F10**, **⌃⌘F**, or the green window button for full screen.
 - **Saved Records:** Highest landscape reached, total conquered, discovered secret codes, and aiming speed are saved in your Library (**View › Show Records in Finder**).

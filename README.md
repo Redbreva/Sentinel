@@ -2,35 +2,43 @@
 
 A Mac version of **Geoff Crammond's *The Sentinel***, the 1986 Firebird game for the BBC Micro Model B, built in Swift with **AppKit**, **AVFoundation**, **GameController** and **CoreHaptics**. It uses no third-party code and downloads nothing.
 
-You stand on a chequered landscape with a little energy and no weapons. High above you the Sentinel turns slowly, draining anything it sees. Climb above it unseen by building boulders and robots and transferring between them, absorb it, and take its place on its pedestal. Then move on to the next of 10,000 landscapes, using the secret code you have just won.
+You stand on a chequered landscape with a little energy and no weapons. High above you the Sentinel turns slowly, draining anything it sees. Climb above it unseen by building boulders and robots and transferring between them, absorb it, and take its place on its tower. Then move on to the next of 10,000 landscapes, using the secret code you have just won.
 
-Play with the BBC Mode 5 picture and its beeps, or switch at any time to a **Hi-Res picture** with softer, modern sounds (`F12`).
+Play with the BBC Mode 5 picture and its beeps, or switch at any time to a **Hi-Res picture**: live 3D with sunlight, shadows and a different sky for each kind of landscape, and softer, modern sounds (`F12`).
 
 The landscapes and their secret codes are made the way the original made them, using Mark Moxon's documented disassembly of the original ([thesentinel.bbcelite.com](https://thesentinel.bbcelite.com/)). The rest of the game is a remake, not a copy of the original's code.
 
 ## Gallery
 
-| Title Screen (BBC) | Title Screen (Hi-Res) | Secret Code Entry |
+| Title Screen (BBC) | Title Screen (Hi-Res) | Secret Code Entry (Hi-Res) |
 |---|---|---|
 | ![BBC title](docs/00_bbc_title.png) | ![Hi-Res title](docs/01_hires_title.png) | ![Secret code](docs/02_secret_code.png) |
 
-| Landscape Preview (BBC) | Landscape Preview (Hi-Res) | Landscape 0000 (BBC) |
-|---|---|---|
-| ![BBC preview](docs/03_bbc_preview.png) | ![Hi-Res preview](docs/04_hires_preview.png) | ![BBC landscape](docs/05_bbc_landscape.png) |
+| Landscape Preview (BBC) | Landscape Preview (Hi-Res) |
+|---|---|
+| ![BBC preview](docs/03_bbc_preview.png) | ![Hi-Res preview](docs/04_hires_preview.png) |
 
-| Sights Up (Hi-Res) | Experiment Lab (Hi-Res) | Experiment Lab (BBC) |
-|---|---|---|
-| ![Hi-Res sights](docs/06_hires_sights.png) | ![Hi-Res lab](docs/07_hires_lab.png) | ![BBC lab](docs/08_bbc_lab.png) |
+| Landscape 0000 (BBC) | The Same View (Hi-Res) |
+|---|---|
+| ![BBC landscape](docs/05_bbc_landscape.png) | ![Hi-Res landscape](docs/06_hires_sights.png) |
 
-| Landscape Conquered |
-|---|
-| ![Victory](docs/09_hires_victory.png) |
+| Landscape 6500 (BBC) | The Same View (Hi-Res) |
+|---|---|
+| ![BBC landscape 6500](docs/10_bbc_vista.png) | ![Hi-Res landscape 6500](docs/11_hires_vista.png) |
+
+| Experiment Lab: the Robot | Experiment Lab: the Sentinel |
+|---|---|
+| ![Lab, robot](docs/07_hires_lab.png) | ![Lab, Sentinel](docs/08_bbc_lab.png) |
+
+| Landscape Conquered | Absorbed |
+|---|---|
+| ![Victory](docs/09_hires_victory.png) | ![Game over](docs/12_hires_game_over.png) |
 
 ## Downloads
 
 | Release | What | Files |
 |---|---|---|
-| **v2.2** | Remembered display (this code) | `Sentinel-v2.2-macOS-arm64.dmg` / `.zip` |
+| **v2.2** | Remembered display | `Sentinel-v2.2-macOS-arm64.dmg` / `.zip` |
 | **v2.1** | Controller pause and a new icon | `Sentinel-v2.1-macOS-arm64.dmg` / `.zip` |
 | **v2.0** | Native Swift app | `Sentinel-v2.0-macOS-arm64.dmg` / `.zip` |
 | **v1.0** | The earlier Python and Rust versions, for Mac | `Sentinel-v1.0-Python.zip`, `Sentinel-v1.0-Rust-macOS-arm64.zip` |
@@ -38,7 +46,16 @@ The landscapes and their secret codes are made the way the original made them, u
 
 All are on the [Releases](../../releases) page. The app needs a Mac with Apple silicon and macOS 14 or later. It is ad hoc signed, not notarised: the first time, right-click **Sentinel.app** and choose **Open** (or allow it in **System Settings › Privacy & Security**).
 
-## What's New in v2.2
+## New Since v2.2 (not yet released)
+
+- **A new Hi-Res display in live 3D**: new figures made in Blender for everything on the landscape, on ground lit by a low sun, with shadows, haze and cloud. The robots are in the manner of a certain paranoid android.
+- **Eight kinds of landscape**, one for each number of enemies as on the BBC: Dawn green, Red desert, Blue morning, Ember night, Winter dusk, Violet evening, Storm and Inferno. Their tiles follow the BBC's own colour pairs.
+- **The right picture shape**: the view is the original's wide letterbox, showing the same 28 degrees across, in the same window as the other games in this series.
+- **The BBC's own landscapes and secret codes**. Codes from earlier versions of this app no longer work, except 0000's.
+- **The BBC's own heights and enemies**: boulders, towers and eye level are the original's, and so are the enemies' tactics and timing. They wait for your first move.
+- **New app icon**.
+
+## What Was New in v2.2
 
 - **The game remembers your display**: it starts in the BBC picture the first time, then in whichever you last chose with `F12`.
 
@@ -60,8 +77,8 @@ The game is unchanged.
 
 ## Key Features
 
-- **Two pictures and two sound sets (`F12`)**: the BBC Mode 5 screen (256×248, shown 4× with scan lines) with square-wave and noise beeps, or a Hi-Res picture with soft chords.
-- **10,000 landscapes** made by the original's 40-bit generator, each with its own 8-digit secret code. Codes you win are remembered; `Tab` on the secret code screen fills in any code.
+- **Two pictures and two sound sets (`F12`)**: the BBC Mode 5 screen (160×200 in the original's colours, with scan lines) with square-wave and noise beeps, or a live 3D Hi-Res picture with soft chords.
+- **10,000 landscapes** made by the original's generator, each with its own 8-digit secret code. Codes you win are remembered; `Tab` on the secret code screen fills in any code.
 - **The scanner box** shows when an enemy can see your robot (meanies may follow) or your square (it is draining you).
 - **Training mode (`F11`)**: 25 energy instead of 10, a tenth of the drain, slower meanies, and nothing added to your records.
 - **Experiment lab (`F3`)**: each landscape's height map, its generator's numbers, and all seven objects on a turntable.
@@ -84,7 +101,7 @@ Every key and controller button is listed in [`CONTROLS.md`](CONTROLS.md).
 2. Raise the sights (`Space`) and absorb trees (`A`) on squares you can see.
 3. To climb, put a boulder (`B`) on a flat square you can see, a robot (`R`) on top, and transfer into it (`Q`). Turn round (`U`) and absorb the robot and boulder you left behind.
 4. Stay out of the enemies' sight: if one can see your square, it drains you a unit at a time. Hyperspace (`H`, 3 energy) if you are trapped.
-5. Once you can see the Sentinel's square, absorb it, then transfer onto its empty pedestal. The next landscape is this one's number plus the energy you have left, and its code is shown and remembered.
+5. Once you can see the Sentinel's square, absorb it, put a robot on its empty tower, and transfer into it. The next landscape is this one's number plus the energy you have left, and its code is shown and remembered.
 
 ## User Guide
 
@@ -95,7 +112,7 @@ It is built from `docs/guide/Sentinel_UserGuide.md` by `python3 docs/guide/build
 ## Building & Testing
 
 ```bash
-./run_tests.sh          # the proof tests (about 30 seconds)
+./run_tests.sh          # the tests (about 30 seconds)
 ./bundle_app.sh         # ~/Developer/Builds/Sentinel/Sentinel.app
 ./package_release.sh 2.2
 ```
@@ -105,13 +122,17 @@ Everything builds outside iCloud Drive, in `~/Developer/Builds/Sentinel` (`SENTI
 ## Project Structure
 
 - [`Sources/SentinelCore/`](Sources/SentinelCore/): the game, with no Mac frameworks
-  - `Landscape.swift`, `Math6502.swift`: the landscape generator, the 40-bit seed generator and secret codes
+  - `Landscape.swift`, `Math6502.swift`: the landscape generator, the seed generator and secret codes
   - `Gameplay.swift`: sight lines, absorbing, creating, transferring, hyperspace, the enemies and meanies
-  - `Objects3D.swift`, `Renderer.swift`, `PixelBuffer.swift`, `Font.swift`: the BBC and Hi-Res pictures and the lab
+  - `Objects3D.swift`, `Renderer.swift`, `PixelBuffer.swift`, `Font.swift`: the BBC picture, the lettering and the lab
+  - `Scene3D.swift`: what a Hi-Res view shows, and the eight colour schemes
   - `Sound.swift`: both sound sets, synthesised at start-up
   - `Controller.swift`, `KeyStrip.swift`, `Game.swift`: input, the function-key strip, the screens and records
   - `Trace.swift`: the proof log
 - [`Sources/SentinelApp/`](Sources/SentinelApp/): the Mac app (window, Core Graphics drawing, sound, controllers, snapshots)
+  - `SceneRenderer.swift`, `SceneShaders.swift`: the Hi-Res 3D display, in Metal
+  - `Resources/Figures.mesh`: the figures, exported from Blender
+- [`Blender/`](Blender/): the figures' Blender file and the scripts that make, light and export them (see its [README](Blender/README.md))
 - [`Sources/SentinelTrace/`](Sources/SentinelTrace/): `sentinel-trace`, which prints the proof log
-- [`Tests/`](Tests/): the proof tests and their scripts, with the v1.0 Rust results pinned
+- [`Tests/`](Tests/): the tests: play checked against the original's rules, twelve landscapes played and won, and scripted games whose logs are pinned
 - [`docs/`](docs/): the gallery; [`docs/guide/`](docs/guide/): the guide's source (see User Guide).

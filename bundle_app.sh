@@ -31,6 +31,8 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 cp "$BIN_PATH" "$APP/Contents/MacOS/SentinelApp"
 chmod +x "$APP/Contents/MacOS/SentinelApp"
+# The Hi-Res figures
+cp -R "$BIN_DIR/Sentinel_SentinelApp.bundle" "$APP/Contents/Resources/"
 
 mkdir -p assets
 REFRAME="$HOME/Developer/BBCGameKit/Tools/reframe_icon.swift"
@@ -98,6 +100,7 @@ printf 'APPL????' > "$APP/Contents/PkgInfo"
 xattr -cr "$APP"
 codesign --force --deep -s - "$APP"
 codesign --verify --deep --strict "$APP"
+"$APP/Contents/MacOS/SentinelApp" --check
 
 rm -rf "$BUILD_DIR/$APP_NAME"
 ditto --norsrc --noextattr "$APP" "$BUILD_DIR/$APP_NAME"
