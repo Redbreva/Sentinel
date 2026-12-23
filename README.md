@@ -1,4 +1,4 @@
-# Sentinel (macOS Native Edition) — v2.2
+# Sentinel (macOS Native Edition) — v2.3
 
 A Mac version of **Geoff Crammond's *The Sentinel***, the 1986 Firebird game for the BBC Micro Model B, built in Swift with **AppKit**, **AVFoundation**, **GameController** and **CoreHaptics**. It uses no third-party code and downloads nothing.
 
@@ -38,6 +38,7 @@ The landscapes and their secret codes are made the way the original made them, u
 
 | Release | What | Files |
 |---|---|---|
+| **v2.3** | Hi-Res in live 3D, and the BBC's own landscapes and rules | `Sentinel-v2.3-macOS-arm64.dmg` / `.zip` |
 | **v2.2** | Remembered display | `Sentinel-v2.2-macOS-arm64.dmg` / `.zip` |
 | **v2.1** | Controller pause and a new icon | `Sentinel-v2.1-macOS-arm64.dmg` / `.zip` |
 | **v2.0** | Native Swift app | `Sentinel-v2.0-macOS-arm64.dmg` / `.zip` |
@@ -46,7 +47,7 @@ The landscapes and their secret codes are made the way the original made them, u
 
 All are on the [Releases](../../releases) page. The app needs a Mac with Apple silicon and macOS 14 or later. It is ad hoc signed, not notarised: the first time, right-click **Sentinel.app** and choose **Open** (or allow it in **System Settings › Privacy & Security**).
 
-## New Since v2.2 (not yet released)
+## What's New in v2.3
 
 - **A new Hi-Res display in live 3D**: new figures made in Blender for everything on the landscape, on ground lit by a low sun, with shadows, haze and cloud. The robots are in the manner of a certain paranoid android.
 - **Eight kinds of landscape**, one for each number of enemies as on the BBC: Dawn green, Red desert, Blue morning, Ember night, Winter dusk, Violet evening, Storm and Inferno. Their tiles follow the BBC's own colour pairs.
@@ -114,7 +115,7 @@ It is built from `docs/guide/Sentinel_UserGuide.md` by `python3 docs/guide/build
 ```bash
 ./run_tests.sh          # the tests (about 30 seconds)
 ./bundle_app.sh         # ~/Developer/Builds/Sentinel/Sentinel.app
-./package_release.sh 2.2
+./package_release.sh 2.3
 ```
 
 Everything builds outside iCloud Drive, in `~/Developer/Builds/Sentinel` (`SENTINEL_BUILD_DIR` to change it). `Sentinel.app/Contents/MacOS/SentinelApp --snapshot <dir>` renders the gallery pictures.
