@@ -45,17 +45,24 @@ enum BBCKeyStrip {
         return nil
     }
 
-    static func draw(_ p: Painter, _ strip: FRect, _ status: [String: String], _ hover: Pos2?) {
+    static func draw(_ p: Painter, _ strip: FRect, _ status: [String: String], _ hover: Pos2?, title: FrontPage.Page? = nil) {
         let s = fmaxF(strip.width / 1024.0, 0.25)
         p.rectFilled(strip, 0, Color32(28, 26, 24))
         p.lineSegment(Pos2(strip.left, strip.top), Pos2(strip.right, strip.top), fmaxF(2.0 * s, 1.0), Color32(110, 98, 82))
 
+        // On the title page the keys for playing have nothing to do, and two of them open its other pages
+        let onTitle: [Int: (String, String)] = title.map {
+            [6: ("CONTROLS", $0 == .controls ? "OPEN" : ""), 7: ("BRIEFING", $0 == .briefing ? "OPEN" : ""), 8: ("", ""), 9: ("", "")]
+        } ?? [:]
+
         for (idx, spec) in buttonSpecs.enumerated() {
             let rect = buttonRect(strip, idx)
-            let hovered = hover.map { rect.contains($0) } ?? false
-            let base = hovered ? Color32(218, 52, 34) : Color32(186, 36, 22)
-            let topBevel = hovered ? Color32(248, 108, 86) : Color32(225, 76, 56)
-            let botBevel = Color32(112, 16, 10)
+            let words = onTitle[spec.fIndex] ?? (spec.title, status[spec.statusKey] ?? "")
+            let dim = words.0.isEmpty
+            let hovered = !dim && (hover.map { rect.contains($0) } ?? false)
+            let base = dim ? Color32(72, 34, 30) : hovered ? Color32(218, 52, 34) : Color32(186, 36, 22)
+            let topBevel = dim ? Color32(92, 46, 40) : hovered ? Color32(248, 108, 86) : Color32(225, 76, 56)
+            let botBevel = dim ? Color32(42, 18, 16) : Color32(112, 16, 10)
 
             p.rectFilled(rect.expand(1.0 * s), 4, Color32(12, 10, 10))
             p.rectFilled(rect, 4, base)
@@ -63,12 +70,12 @@ enum BBCKeyStrip {
             p.lineSegment(Pos2(rect.left + 2.0 * s, rect.bottom - 2.0 * s), Pos2(rect.right - 2.0 * s, rect.bottom - 2.0 * s), fmaxF(2.0 * s, 1.0), botBevel)
 
             let cx = rect.center.x
-            p.text(Pos2(cx, rect.top + 4.0 * s), .centerTop, spec.fLabel, 11.0 * s, Color32(255, 240, 185))
-            if !spec.title.isEmpty {
-                p.text(Pos2(cx, rect.top + 19.0 * s), .centerTop, spec.title, 10.0 * s, .white)
+            p.text(Pos2(cx, rect.top + 4.0 * s), .centerTop, spec.fLabel, 11.0 * s, dim ? Color32(140, 120, 112) : Color32(255, 240, 185))
+            if !words.0.isEmpty {
+                p.text(Pos2(cx, rect.top + 19.0 * s), .centerTop, words.0, 10.0 * s, .white)
             }
-            if let sub = status[spec.statusKey], !sub.isEmpty {
-                p.text(Pos2(cx, rect.top + 33.0 * s), .centerTop, sub, 10.0 * s, Color32(255, 228, 110))
+            if !words.1.isEmpty {
+                p.text(Pos2(cx, rect.top + 33.0 * s), .centerTop, words.1, 10.0 * s, Color32(255, 228, 110))
             }
         }
     }

@@ -36,6 +36,21 @@ public struct Color32: Equatable {
 
 public enum Align2 { case leftTop, centerTop, rightTop }
 
+/// The title page's words, and the two pages of information in front of it. The app sets them out.
+public struct FrontPage: Equatable {
+    public enum Page: String { case title, controls, briefing }
+    public var page = Page.title
+    public var hires = false
+    /// The prompt's blink
+    public var bright = true
+    public var landscape = "0000"
+    public var secretCode = ""
+    public var highest = "0000"
+    public var conquered = 0
+    public var controller = ""
+    public init() {}
+}
+
 public protocol Painter: AnyObject {
     func rectFilled(_ r: FRect, _ corner: UInt8, _ c: Color32)
     /// Stroke drawn inside the rectangle (egui StrokeKind::Inside).
@@ -50,6 +65,8 @@ public protocol Painter: AnyObject {
     func bbcImage(_ rect: FRect, _ fb: PixelBuffer, scanlines: Bool)
     /// A Hi-Res view in three dimensions, its frame laid out on `rect` as a 1024-wide screen.
     func scene(_ rect: FRect, _ s: Scene3D)
+    /// The title page's lettering, over the picture in `rect`.
+    func frontPage(_ rect: FRect, _ f: FrontPage)
 }
 
 /// The BBC picture as 600 lines of half pixels: three lines to a pixel row, the third dimmed
@@ -96,6 +113,9 @@ public final class TracePainter: Painter {
         lines.append("PA 1 \(c(fill)) \(bitsF(strokeWidth)) \(c(stroke)) [\(pts.map(p).joined(separator: " "))]")
     }
     public func scene(_ rect: FRect, _ s: Scene3D) { lines.append(s.described) }
+    public func frontPage(_ rect: FRect, _ f: FrontPage) {
+        lines.append("FP \(r(rect)) \(f.page.rawValue) \(f.hires) \(f.bright) \(f.landscape) \(f.secretCode) \(f.highest) \(f.conquered) [\(f.controller)]")
+    }
     public func bbcImage(_ rect: FRect, _ fb: PixelBuffer, scanlines: Bool) {
         var rows = [[RGB]](repeating: [RGB](repeating: RGB(0, 0, 0), count: fb.w), count: fb.h * 3)
         bbcPresentPixels(fb, scanlines: scanlines) { y, lx, col in rows[y][lx] = col }

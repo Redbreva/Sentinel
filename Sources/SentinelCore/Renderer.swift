@@ -466,16 +466,24 @@ public final class SentinelRenderer {
 
     /// The land seen from a point circling the tower at that heading, with someone on top
     /// facing the player. The tower's foot falls 184 points below cy when 7 tiles away.
-    private func towerScene(_ p: Painter, _ rect: FRect, _ land: LandscapeData, _ who: ObjectType, from yaw: Double,
-                            distance: Double, height: Double, cy: Double) {
+    private func towerView(_ land: LandscapeData, _ who: ObjectType, from yaw: Double,
+                           distance: Double, height: Double, cy: Double) -> (Camera, [WorldObject]) {
         let (tx, tz) = land.sentinelTile
         let foot = Double(land.corners[tz][tx])
         let cam = Camera(x: Double(tx) + 0.5 - distance * sinAngle(yaw), y: foot + height, z: Double(tz) + 0.5 - distance * cosAngle(yaw),
                          sinYaw: sinAngle(yaw), cosYaw: cosAngle(yaw), sinPitch: 0, cosPitch: 1,
-                         cx: Double(frameW) / 2, cy: cy, focal: 1290, clip: (0, 0, Double(frameW), Double(frameH)))
+                         cx: Double(frameW) / 2, cy: cy, focal: 1290, clip: (0, 0, Double(frameW), Double(hiresMode ? frameH : viewH)))
         let others = land.initialObjects.filter { ![.sentinel, .robot].contains($0.objType) }
         let top = WorldObject(0, who, tx, tz, foot + pedestalHeight, yaw + 128)
-        p.scene(rect, Scene3D(cam, land: land, mood: land.paletteIndex, figures: (others + [top]).map { Scene3D.Figure($0) }))
+        return (cam, others + [top])
+    }
+
+    private func towerScene(_ p: Painter, _ rect: FRect, _ land: LandscapeData, _ who: ObjectType, from yaw: Double,
+                            distance: Double, height: Double, cy: Double, soft: Bool = false) {
+        let (cam, things) = towerView(land, who, from: yaw, distance: distance, height: height, cy: cy)
+        var scene = Scene3D(cam, land: land, mood: land.paletteIndex, figures: things.map { Scene3D.Figure($0) })
+        scene.soft = soft
+        p.scene(rect, scene)
     }
 
     /// The whole land from the BBC's viewpoint: 62 tiles in front, 33 up, its pitch angle -22.
@@ -521,53 +529,20 @@ public final class SentinelRenderer {
         band(top, bottom, 1)
     }
 
-    public func renderTitleScreen(_ p: Painter, _ rect: FRect, selectedLandscape: Int, secretCode: String, turntableYaw: Double,
-                                  highLandscape: Int, conqueredCount: Int, controllerName: String) {
-        let hires = hiresMode
-        let (_, col1, col2, col3) = Self.palette(hires ? landscape(remEuclid(selectedLandscape, 10000)).paletteIndex : 0)
-        let land = zeroPad(selectedLandscape, 4)
-        if hires {
-            // Swinging round the Sentinel on the landscape chosen. It keeps its eyes on the player.
-            towerScene(p, rect, landscape(remEuclid(selectedLandscape, 10000)), .sentinel, from: 26 + 34 * sinAngle(turntableYaw), distance: 7, height: 1.15, cy: 330)
-            Self.shade(p, rect, 0, 128)
-            Self.shade(p, rect, 552, frameH)
-            Self.drawHiresText(p, rect, "ACORNSOFT / FIREBIRD (1986)", frameW * 0.5, 22.0, col2, 16.0, .centerTop)
-            Self.drawHiresText(p, rect, "T H E   S E N T I N E L", frameW * 0.5, 50.0, col1, 36.0, .centerTop)
-            Self.drawHiresText(p, rect, "BY GEOFF CRAMMOND — BBC MICRO MODEL B EDITION", frameW * 0.5, 98.0, col3, 15.0, .centerTop)
-            let modeTag = trainingMode ? "   |   TRAINING MODE ON (F11)" : ""
-            Self.drawHiresText(p, rect, "CURRENT LANDSCAPE: \(land)   SECRET CODE: \(secretCode)\(modeTag)", frameW * 0.5, frameH - 210.0, col1, 18.0, .centerTop)
-            Self.drawHiresText(p, rect, "HIGHEST LANDSCAPE: \(zeroPad(highLandscape, 4))   CONQUERED: \(conqueredCount)   AIM SENSITIVITY: \(aimSensitivityPct)% (-/+)",
-                               frameW * 0.5, frameH - 176.0, col2, 15.0, .centerTop)
-            let lines = [
-                "SPACE / RETURN : LAUNCH LANDSCAPE      F2 / C : ENTER LANDSCAPE & SECRET CODE",
-                "S/D/L/, : PAN & AIM   -/+ : AIM SENS   SHIFT : FINE AIM   A : ABSORB   T/B/R : CREATE",
-                "Q : TRANSFER   H : HYPERSPACE   U : U-TURN   F3 : EXP LAB   PAD: \(controllerName)",
-            ]
-            for (i, line) in lines.enumerated() {
-                Self.drawHiresText(p, rect, line, frameW * 0.5, frameH - 126.0 + Float(i) * 28.0, RGB(235, 235, 235), 14.0, .centerTop)
-            }
+    /// The Sentinel on its tower, over the landscape chosen, as the player's eyes would see it in either display.
+    public func renderTitleScreen(_ p: Painter, _ rect: FRect, landscape number: Int, turntableYaw: Double, page: FrontPage) {
+        let land = landscape(remEuclid(number, 10000))
+        // Swinging round the Sentinel. It keeps its eyes on the player.
+        let yaw = 26 + 34 * sinAngle(turntableYaw)
+        if hiresMode {
+            towerScene(p, rect, land, .sentinel, from: yaw, distance: 8, height: 1.15, cy: 480, soft: true)
         } else {
-            let cam = Camera(x: 0.5, y: 1.6, z: -5.2, sinYaw: 0, cosYaw: 1, sinPitch: -0.05, cosPitch: 0.9987,
-                             cx: 880, cy: 170, focal: 950, clip: (0, 0, Double(frameW), Double(viewH)))
             fb.fill(blue)
-            drawWorldObject(WorldObject(1, .pedestal, 0, 0, 0.0, 128), cam, 7)
-            drawWorldObject(WorldObject(2, .sentinel, 0, 0, pedestalHeight, 128 + 16 * sinAngle(turntableYaw)), cam, 7)
-            fb.drawText("ACORNSOFT / FIREBIRD 1986", 12, 6, yellow, 1, false)
-            for (i, word) in ["THE", "SENTINEL"].enumerated() {
-                let y = 24 + i * 38
-                for d in [4, 3, 2, 1] { fb.drawText(word, 12 + d, y + d, d == 4 ? black : red, 4, false) }
-                fb.drawText(word, 12, y, yellow, 4, false)
-            }
-            fb.drawText("BY GEOFF CRAMMOND", 12, 104, yellow, 1, false)
-            fb.fillRect(0, 124, logicalW / 2, logicalH - 124, black)
-            let top = trainingMode ? "TRAINING MODE  LANDSCAPE \(land)  \(secretCode)" : "LANDSCAPE \(land)   CODE \(secretCode)"
-            fb.drawText(top, logicalW / 2, 131, yellow, 1, true)
-            fb.drawText("BEST:\(zeroPad(highLandscape, 4))  AIM:\(aimSensitivityPct)%  PAD:\(String(controllerName.prefix(12)))", logicalW / 2, 143, red, 1, true)
-            fb.drawText("SPACE:START   F2/C:CODE   -/+:AIM SPEED", logicalW / 2, 160, yellow, 1, true)
-            fb.drawText("S/D/L/,:PAN   A:ABSORB   T/B/R:MAKE", logicalW / 2, 172, yellow, 1, true)
-            fb.drawText("Q:TRANSFER   H:HYPERSPACE   U:TURN", logicalW / 2, 184, yellow, 1, true)
+            let (cam, things) = towerView(land, .sentinel, from: yaw, distance: 8, height: 1.15, cy: 392)
+            drawLand(land, things, cam, aimed: nil)
             presentBBC(p, rect)
         }
+        p.frontPage(rect, page)
     }
 
     public func renderPreviewScreen(_ p: Painter, _ rect: FRect, _ sim: SentinelGameplay) {

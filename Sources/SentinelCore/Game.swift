@@ -46,7 +46,9 @@ public final class SentinelApp {
     public var conqueredCount = 0
     public var unlockedCodes: [String: String] = ["0000": landscape0000SecretCode]
 
-    public var state: GameState = .title
+    public var state: GameState = .title { didSet { if state != .title { titlePage = .title } } }
+    /// The page of information open over the title, if any.
+    public var titlePage = FrontPage.Page.title
     public var returnStateFromLab: GameState = .title
     public var authenticFPS = false
     public var trainingMode = false
@@ -155,8 +157,8 @@ public final class SentinelApp {
         case 5:
             authenticFPS.toggle()
             sim.authenticFPS = authenticFPS
-        case 6: if state == .playing { sim.toggleSights() }
-        case 7: if state == .playing { sim.actionAbsorb() }
+        case 6: if state == .playing { sim.toggleSights() } else if state == .title { titlePage = titlePage == .controls ? .title : .controls }
+        case 7: if state == .playing { sim.actionAbsorb() } else if state == .title { titlePage = titlePage == .briefing ? .title : .briefing }
         case 8: if state == .playing { sim.actionTransfer() }
         case 9: if state == .playing { sim.actionHyperspace() }
         case 10: toggleFullscreen(host: host)
@@ -220,7 +222,7 @@ public final class SentinelApp {
         case .title:
             if i.pressed(.space) || i.pressed(.enter) { startLandscape(selectedLandscape) }
             else if i.pressed(.c) { openSecretCodeScreen() }
-            else if i.pressed(.escape) { onClose() }
+            else if i.pressed(.escape) { if titlePage != .title { titlePage = .title } else { onClose() } }
         case .preview:
             if i.pressed(.space) || i.pressed(.enter) {
                 state = .playing
@@ -367,9 +369,17 @@ public final class SentinelApp {
 
         switch state {
         case .title:
-            renderer.renderTitleScreen(p, gameRect, selectedLandscape: selectedLandscape, secretCode: landscapeSecretCode(selectedLandscape),
-                                       turntableYaw: turntableYaw, highLandscape: highestLandscape, conqueredCount: conqueredCount,
-                                       controllerName: controller.controllerName)
+            var page = FrontPage()
+            page.page = titlePage
+            page.hires = renderer.hiresMode
+            // The turntable takes ten seconds to go round, so this is a blink a second
+            page.bright = titlePage != .title || remEuclid(turntableYaw, 26.0) < 13.0
+            page.landscape = zeroPad(selectedLandscape, 4)
+            page.secretCode = landscapeSecretCode(selectedLandscape)
+            page.highest = zeroPad(highestLandscape, 4)
+            page.conquered = conqueredCount
+            page.controller = controller.controllerName
+            renderer.renderTitleScreen(p, gameRect, landscape: selectedLandscape, turntableYaw: turntableYaw, page: page)
         case .secretCode:
             renderer.renderSecretCodeScreen(p, gameRect, landscapeInput: landscapeInput, codeInput: codeInput, editingField: editingField,
                                             errorMsg: codeErrorMsg, hintCode: landscapeSecretCode(parseI32(landscapeInput)))
@@ -397,7 +407,7 @@ public final class SentinelApp {
             "training": trainingMode ? "ON" : "OFF",
             "renderer": renderer.hiresMode ? "HI-RES" : "BBC 86",
         ]
-        BBCKeyStrip.draw(p, stripRect, status, i.hover)
+        BBCKeyStrip.draw(p, stripRect, status, i.hover, title: state == .title ? titlePage : nil)
     }
 
     /// Frames per second the Rust version asked egui for: 13 (12.5 Hz mode) or 60.

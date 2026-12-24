@@ -11,6 +11,8 @@ enum Snapshot {
     static let shots: [Int: String] = [
         40: "00_bbc_title",
         90: "01_hires_title",
+        97: "13_controls",
+        103: "14_briefing",
         140: "02_secret_code",
         170: "04_hires_preview",
         190: "03_bbc_preview",
@@ -26,6 +28,9 @@ enum Snapshot {
 
     static let script = """
     50 key f12
+    95 key f6
+    100 key f7
+    106 key escape
     110 key c
     120 digit 0
     122 digit 0

@@ -2,7 +2,7 @@
 // drawing, sound, rumble) shows here. Pin new values only when the change was meant, and look
 // at the pictures first. Up to version 2.2 the pins were the logs of the v1.0 Rust version;
 // version 2.3 gave the game the BBC's own landscapes, view, heights and enemies, which
-// PlayTests checks directly. Each hash is the FNV-1a hash of the log's lines, each followed by
+// PlayTests checks directly. The new title page of December 2026 changed the drawing of the title's frames alone. Each hash is the FNV-1a hash of the log's lines, each followed by
 // a newline. The scripts are in Tests/TraceScripts.
 
 import Foundation
@@ -47,21 +47,21 @@ final class ScriptTests: XCTestCase {
 
     /// Title, secret codes, play, panning, sights, actions, pause, function keys, the lab,
     /// a controller, key-strip clicks, Hi-Res and other frame rates.
-    func testScriptedPlay() throws { check("ui", try play("ui", 3200), 73556, "1dc78cd6d6d8f7a5") }
+    func testScriptedPlay() throws { check("ui", try play("ui", 3200), 73556, "0c4bf0b651e663bc") }
 
     /// A forced win and the records it saves, then a fresh start that reads them back.
     func testWinAndRecords() throws {
-        check("ui2", try play("ui2", 1650), 48704, "db44bc3b14a59b32")
-        check("ui3", try play("ui3", 30), 778, "a019bf2427664260")
+        check("ui2", try play("ui2", 1650), 48704, "ab16f2f041f8d251")
+        check("ui3", try play("ui3", 30), 778, "163ef2e4399d9da3")
     }
 
     /// Landscape 4321 by its code, left to the enemies: game over, rumble, retry.
-    func testGameOver() throws { check("ui4", try play("ui4", 1330), 43444, "b652fc501dfde184") }
+    func testGameOver() throws { check("ui4", try play("ui4", 1330), 43444, "740b2cb5ddff9644") }
 
     /// Landscape 0000 played and won with the game's own keys.
     func testWinningByPlay() throws {
         let log = try play("ui5", 1854)
         XCTAssertTrue(log.contains { $0.contains("LANDSCAPE 0000 CONQUERED!") })
-        check("ui5", log, 43693, "e9526ce7e90fce9d")
+        check("ui5", log, 43693, "5e7bfa4a8265a96a")
     }
 }

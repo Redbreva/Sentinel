@@ -1,6 +1,6 @@
 ---
 title: Sentinel
-subtitle: macOS Native Edition — Version 2.3
+subtitle: macOS Native Edition — Version 2.4
 cover: ../11_hires_vista.png
 cover_alt: The Sentinel on its tower on landscape 6500, in Hi-Res
 palette: 006A80 0091AD DDF3F7
@@ -35,7 +35,7 @@ This remake reproduces the BBC version’s landscapes, secret codes, heights, wi
 
 ## Title Screen, Secret Codes & Preview
 
-The title screen shows the Sentinel on its tower, your upcoming landscape and its secret code, and your best record. Press **Space** or **Return** to start, or **C** (**F2**) to choose another landscape (type its 4-digit number and 8-digit code, or press **Tab** to autofill the code). Before entering a landscape, an overhead **Preview** shows the terrain and sentry count — study it carefully, then press **Space** or **Return**. The colours tell you how many enemies there are: each number from one to eight has its own, and in Hi-Res its own sky.
+The title screen shows the Sentinel on its tower, your upcoming landscape and its secret code, and your best record. **F6** lists the controls and **F7** is a short briefing. Press **Space** or **Return** to start, or **C** (**F2**) to choose another landscape (type its 4-digit number and 8-digit code, or press **Tab** to autofill the code). Before entering a landscape, an overhead **Preview** shows the terrain and sentry count — study it carefully, then press **Space** or **Return**. The colours tell you how many enemies there are: each number from one to eight has its own, and in Hi-Res its own sky.
 
 ## Looking Around & Energy
 
@@ -89,8 +89,8 @@ Along the top sit your energy icons (gold robot = 15, robot = 3, boulder = 2, tr
 | F3 | EXP LAB | Open or close the experiment lab |
 | F4 | SOUND | Sound on / off |
 | F5 | FRAME RATE | 60 fps or BBC’s 12.5 fps |
-| F6 | SIGHTS | Raise or lower sights |
-| F7 | ABSORB (A) | Absorb targeted object |
+| F6 | SIGHTS | Raise or lower sights (title screen: CONTROLS page) |
+| F7 | ABSORB (A) | Absorb targeted object (title screen: BRIEFING page) |
 | F8 | TRANSFER (Q) | Transfer into targeted robot |
 | F9 | HYPERSP (H) | Hyperspace (costs 3 energy) |
 | F10 | FULLSCREEN | Toggle full screen |

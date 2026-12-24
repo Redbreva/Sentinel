@@ -87,6 +87,8 @@ public struct Scene3D {
     public var dip: Float = 0
     /// How far away the figures matter most: shadows are finest up to here.
     public var focus: Float = 9
+    /// Slightly blurred, behind the title page.
+    public var soft = false
 
     init(_ cam: SentinelRenderer.Camera, land: LandscapeData?, mood: Int, figures: [Figure]) {
         eye = [Float(cam.x), Float(cam.y), Float(cam.z)]

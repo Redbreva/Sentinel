@@ -195,7 +195,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         shift = e.modifierFlags.contains(.shift)
         guard let k = KeyMap.key(e) else { return }
-        // A key repeat counts as another press, as it did in egui.
+        // A key repeat counts as another press, as it did in egui, but not for Space and Return: the one that starts a
+        // landscape should not go on to work the sights.
+        if e.isARepeat, k == .space || k == .enter { return }
         presses.append(k)
         keysDown.insert(k)
         released.remove(k)

@@ -223,4 +223,23 @@ final class PlayTests: XCTestCase {
             XCTAssertTrue(r.won, "\(n): energy \(r.energy) after \(r.seconds) seconds")
         }
     }
+
+    /// F6 and F7 open pages from the title, which close with Escape, on starting and on leaving the title.
+    func testTheTitlesOtherPages() {
+        let app = SentinelApp(savesDir: nil, initialHires: false, initialLandscape: 42, soundOutput: nil)
+        func press(_ k: GameKey) {
+            var i = FrameInput()
+            i.presses = [k]
+            app.frame(i, TracePainter(), FRect.fromMinSize(Pos2(0, 0), windowW, windowH), 1.0 / 60)
+        }
+        var closed = false
+        app.onClose = { closed = true }
+        press(.f6); XCTAssertEqual(app.titlePage, .controls)
+        press(.f7); XCTAssertEqual(app.titlePage, .briefing)
+        press(.escape); XCTAssertEqual(app.titlePage, .title); XCTAssertFalse(closed)
+        press(.f6); press(.space)
+        XCTAssertEqual(app.state, .preview)
+        XCTAssertEqual(app.sim.landscape.landscapeStr, "0042")
+        XCTAssertEqual(app.titlePage, .title)
+    }
 }

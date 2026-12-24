@@ -1,4 +1,5 @@
 import AppKit
+import BBCFrame
 import SentinelCore
 
 /// The core's drawing calls made with Core Graphics, standing in for the egui painter the
@@ -112,7 +113,8 @@ final class CGPainter: Painter {
                        width: CGFloat((s.frame.z - s.frame.x) * k), height: CGFloat((s.frame.w - s.frame.y) * k))
         guard r.width >= 1, r.height >= 1 else { return }
         let sharp = min(abs(ctx.userSpaceToDeviceSpaceTransform.a), 2600 / r.width)
-        guard let img = SceneRenderer.shared?.image(s, width: Int((r.width * sharp).rounded()), height: Int((r.height * sharp).rounded())) else {
+        let picture = SceneRenderer.shared?.image(s, width: Int((r.width * sharp).rounded()), height: Int((r.height * sharp).rounded()))
+        guard let img = s.soft ? picture.flatMap(TitleBackdrop.soften) : picture else {
             let c = moods[s.mood].low
             ctx.setFillColor(CGColor(srgbRed: CGFloat(c.x.squareRoot()), green: CGFloat(c.y.squareRoot()), blue: CGFloat(c.z.squareRoot()), alpha: 1))
             ctx.fill(r)
@@ -125,6 +127,80 @@ final class CGPainter: Painter {
         ctx.draw(img, in: CGRect(origin: .zero, size: r.size))
         ctx.restoreGState()
     }
+
+    private static let logo: CGImage? = {
+        func c(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> CGColor { CGColor(srgbRed: r, green: g, blue: b, alpha: 1) }
+        return TitleLogo.image("THE SENTINEL", width: 1720, height: 330, style: TitleLogo.Style(
+            fade: [(0, c(1, 1, 0.9)), (0.45, c(1, 0.84, 0.3)), (0.56, c(0.95, 0.42, 0.16)), (1, c(0.55, 0.08, 0.1))],
+            glow: c(1, 0.4, 0.2)))
+    }()
+
+    func frontPage(_ rect: FRect, _ f: FrontPage) {
+        PagePainter.draw(in: ctx, picture: cg(rect), flipped: true, hires: f.hires) { page in
+            switch f.page {
+            case .title:
+                let (r, y) = (BBCTitle.red, BBCTitle.yellow)
+                page.draw(TitlePage(
+                    title: "SENTINEL", titleRows: [y, y, y, y, r, r, r, r],
+                    credit: "FIREBIRD 1986   ·   BY GEOFF CRAMMOND",
+                    tagline: "ABSORB IT.  BEFORE IT SEES YOU.",
+                    prompt: "PRESS SPACE TO PLAY LANDSCAPE \(f.landscape)",
+                    rows: [.init("SECRET CODE", f.secretCode), .init("HIGHEST LANDSCAPE", f.highest),
+                           .init("LANDSCAPES CONQUERED", String(f.conquered))],
+                    numbered: false, hint: "F2 SECRET CODE   ·   F6 CONTROLS   ·   F7 BRIEFING"),
+                    logo: Self.logo, bright: f.bright)
+            case .controls: page.draw(Self.controls(f.controller))
+            case .briefing: page.draw(Self.briefing)
+            }
+        }
+    }
+
+    private static func controls(_ controller: String) -> InfoPage {
+        InfoPage("CONTROLS", sections: [
+            .init("KEYBOARD", rows: [
+                .init("TURN LEFT, RIGHT", "S  D,  OR ARROWS"),
+                .init("LOOK UP, DOWN", "L  <,  OR ARROWS"),
+                .init("SIGHTS ON OR OFF", "SPACE"),
+                .init("ABSORB WHAT THE SIGHTS ARE ON", "A"),
+                .init("CREATE A TREE, BOULDER, ROBOT", "T  B  R"),
+                .init("TRANSFER TO A ROBOT", "Q"),
+                .init("HYPERSPACE,  U-TURN", "H  U"),
+                .init("AIM SLOWLY,  AIMING SPEED", "SHIFT,  -  +"),
+                .init("PAUSE,  TITLE", "P  ESC"),
+            ]),
+            .init("CONTROLLER: " + controller.uppercased(), rows: [
+                .init("TURN AND LOOK", "LEFT STICK"),
+                .init("SIGHTS,  ABSORB", "A / CROSS,  X / SQUARE"),
+                .init("CREATE A BOULDER, ROBOT, TREE", "B / CIRCLE,  Y / TRIANGLE,  VIEW"),
+                .init("TRANSFER,  HYPERSPACE,  U-TURN", "L1,  R1,  STICK CLICK"),
+                .init("SLOWER, FASTER AIMING", "L2  R2"),
+                .init("PAUSE", "MENU / OPTIONS"),
+            ]),
+        ], foot: "F6 OR ESC TO GO BACK   ·   SPACE TO PLAY")
+    }
+
+    private static let briefing = InfoPage("BRIEFING", sections: [
+        .init(text: [
+            "The Sentinel stands on the highest point of the land and turns",
+            "slowly, draining the energy of all it sees. Climb above it,",
+            "absorb it, and take its place.",
+        ]),
+        .init("HOW TO CLIMB", text: [
+            "Put the sights on a square you can see. Create a boulder there and",
+            "a robot on top, transfer to the robot, then turn round and absorb",
+            "the one you left. You can only absorb what stands on a square",
+            "whose surface you can see.",
+            "To win, absorb the Sentinel, put a robot on its tower, and transfer.",
+        ]),
+        .init("ENERGY", rows: [
+            .init("TREE OR MEANIE", "1"), .init("BOULDER", "2"), .init("ROBOT", "3"), .init("SENTRY OR SENTINEL", "4"),
+            .init("HYPERSPACE COSTS", "3"),
+        ]),
+        .init("ENEMIES", rows: [
+            .init("SENTRIES", "turn and drain, like the Sentinel"),
+            .init("MEANIES", "trees that wake and force you to hyperspace"),
+        ]),
+    ], foot: "F7 OR ESC TO GO BACK   ·   SPACE TO PLAY")
 
     /// The BBC picture, stretched to its shape without smoothing.
     func bbcImage(_ rect: FRect, _ fb: PixelBuffer, scanlines: Bool) {

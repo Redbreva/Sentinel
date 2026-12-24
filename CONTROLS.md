@@ -1,4 +1,4 @@
-# Sentinel 2.0 — Controls
+# Sentinel — Controls
 
 ## Keyboard
 
@@ -20,11 +20,11 @@
 | `P` | Pause / resume (`Space` also resumes) |
 | `-` / `[` | Aiming speed down |
 | `=` / `+` / `]` | Aiming speed up |
-| `Esc` | Back to the title screen (on the title screen, quit) |
+| `Esc` | Back to the title screen (on the title screen, quit; with a page open, close it) |
 
 The sights move the view when pushed to the edge of the screen. Aiming speed has seven steps, 25%, 50%, 75%, 100%, 125%, 150% and 200%, and the app remembers it. A short tap on a turning key starts at 35% speed and reaches full speed after a quarter of a second.
 
-On the title screen, `Space` or `Return` starts and `C` opens the secret code screen. On the secret code screen, type the landscape number and its code: `Tab` fills in the right code, `↑` / `↓` move between the boxes, `Backspace` rubs out, `Return` accepts and `Esc` goes back.
+On the title screen, `Space` or `Return` starts, `C` opens the secret code screen, `F6` lists the controls and `F7` is a short briefing (the same key again, or `Esc`, closes them). On the secret code screen, type the landscape number and its code: `Tab` fills in the right code, `↑` / `↓` move between the boxes, `Backspace` rubs out, `Return` accepts and `Esc` goes back.
 
 ## Function Keys
 
@@ -37,8 +37,8 @@ Press the key, or click its button on the red strip under the picture. Each butt
 | `F3` | EXP LAB | Open or close the experiment lab (`1`–`7` object, `N` / `P` next / previous landscape, `Esc` back) |
 | `F4` | SOUND | Sound on / off |
 | `F5` | FRAME RATE | 60 fps, or the BBC's 12.5 Hz |
-| `F6` | SIGHTS | Sights up / down |
-| `F7` | ABSORB (A) | Absorb |
+| `F6` | SIGHTS | Sights up / down. On the title screen, CONTROLS: the controls page |
+| `F7` | ABSORB (A) | Absorb. On the title screen, BRIEFING: how to play |
 | `F8` | TRANSFER(Q) | Transfer |
 | `F9` | HYPERSP (H) | Hyperspace |
 | `F10` | FULLSCREEN | Full screen on / off |
