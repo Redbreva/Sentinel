@@ -1,6 +1,9 @@
-# Sentinel (macOS Native Edition) — v2.4
+# Sentinel (for macOS and the web) — v2.4
 
-A Mac version of **Geoff Crammond's *The Sentinel***, the 1986 Firebird game for the BBC Micro Model B, built in Swift with **AppKit**, **AVFoundation**, **GameController** and **CoreHaptics**. It uses no third-party code and downloads nothing.
+A new version of **Geoff Crammond's *The Sentinel***, the 1986 Firebird game for the BBC Micro Model B, written in Swift. There are two versions, made from the same source:
+
+- **macOS:** a native Mac app, ready to [download](https://github.com/Redbreva/Sentinel/releases/latest). It is built with **AppKit**, **Metal**, **AVFoundation**, **GameController** and **CoreHaptics**, uses no third-party code and downloads nothing.
+- **Web:** the same game in a browser, on a Mac, Windows or Linux computer. You build it yourself: see [Web/README.md](Web/README.md).
 
 You stand on a chequered landscape with a little energy and no weapons. High above you the Sentinel turns slowly, draining anything it sees. Climb above it unseen by building boulders and robots and transferring between them, absorb it, and take its place on its tower. Then move on to the next of 10,000 landscapes, using the secret code you have just won.
 
@@ -141,6 +144,7 @@ Everything builds outside iCloud Drive, in `~/Developer/Builds/Sentinel` (`SENTI
   - `SceneRenderer.swift`, `SceneShaders.swift`: the Hi-Res 3D display, in Metal
   - `Resources/Figures.mesh`: the figures, exported from Blender
 - [`Blender/`](Blender/): the figures' Blender file and the scripts that make, light and export them (see its [README](Blender/README.md))
+- [`Web/`](Web/): the web version (see its [README](Web/README.md))
 - [`Sources/SentinelTrace/`](Sources/SentinelTrace/): `sentinel-trace`, which prints the proof log
 - [`Tests/`](Tests/): the tests: play checked against the original's rules, twelve landscapes played and won, and scripted games whose logs are pinned
 - [`docs/`](docs/): the gallery; [`docs/guide/`](docs/guide/): the guide's source (see User Guide).
