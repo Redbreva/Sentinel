@@ -1,6 +1,6 @@
 ---
 title: Sentinel
-subtitle: macOS Native Edition — Version 2.4
+subtitle: macOS Native Edition — Version 2.5
 cover: ../11_hires_vista.png
 cover_alt: The Sentinel on its tower on landscape 6500, in Hi-Res
 palette: 006A80 0091AD DDF3F7

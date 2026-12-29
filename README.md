@@ -1,4 +1,4 @@
-# Sentinel (for macOS and the web) — v2.4
+# Sentinel (for macOS and the web) — v2.5
 
 A new version of **Geoff Crammond's *The Sentinel***, the 1986 Firebird game for the BBC Micro Model B, written in Swift. There are two versions, made from the same source:
 
@@ -41,7 +41,8 @@ The landscapes and their secret codes are made the way the original made them, u
 
 | Release | What | Files |
 |---|---|---|
-| **v2.4** | New title page (this code) | `Sentinel-v2.4-macOS-arm64.dmg` / `.zip` |
+| **v2.5** | Steadier sights, a quicker stick and a rumble when scanned (this code) | `Sentinel-v2.5-macOS-arm64.dmg` / `.zip` |
+| **v2.4** | New title page | `Sentinel-v2.4-macOS-arm64.dmg` / `.zip` |
 | **v2.3** | Hi-Res in live 3D, and the BBC's own landscapes and rules | `Sentinel-v2.3-macOS-arm64.dmg` / `.zip` |
 | **v2.2** | Remembered display | `Sentinel-v2.2-macOS-arm64.dmg` / `.zip` |
 | **v2.1** | Controller pause and a new icon | `Sentinel-v2.1-macOS-arm64.dmg` / `.zip` |
@@ -51,7 +52,14 @@ The landscapes and their secret codes are made the way the original made them, u
 
 All are on the [Releases](../../releases) page. The app needs a Mac with Apple silicon and macOS 14 or later. It is ad hoc signed, not notarised: the first time, right-click **Sentinel.app** and choose **Open** (or allow it in **System Settings › Privacy & Security**).
 
-## What's New in v2.4
+## What's New in v2.5
+
+- **The sights stay up** when you transfer or go through hyperspace, until you lower them. Each landscape still starts with them down.
+- **Quicker turning on a controller**: with the stick right over you turn all the way round in 4 seconds instead of nearly 11, or in about 5 instead of 17 with the sights up. Small pushes are nearly as fine as before, and the keys are unchanged.
+- **A rumble while an enemy is scanning you**: gentle when it first sees you, then harder until the draining starts.
+- **The scanner clears at once** when you escape to another robot.
+
+## What Was New in v2.4
 
 - **A new title page**, like the other games in the series: the Sentinel on its tower, the landscape you are about to play with its secret code, and your records.
 - **Controls and briefing pages**: `F6` and `F7` on the title page. In a landscape they still work the sights and absorb.
@@ -125,7 +133,7 @@ It is built from `docs/guide/Sentinel_UserGuide.md` by `python3 docs/guide/build
 ```bash
 ./run_tests.sh          # the tests (about 30 seconds)
 ./bundle_app.sh         # ~/Developer/Builds/Sentinel/Sentinel.app
-./package_release.sh 2.4
+./package_release.sh 2.5
 ```
 
 Everything builds outside iCloud Drive, in `~/Developer/Builds/Sentinel` (`SENTINEL_BUILD_DIR` to change it). `Sentinel.app/Contents/MacOS/SentinelApp --snapshot <dir>` renders the gallery pictures.
