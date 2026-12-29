@@ -89,12 +89,12 @@ The game is unchanged.
 
 - **Two pictures and two sound sets (`F12`)**: the BBC Mode 5 screen (160×200 in the original's colours, with scan lines) with square-wave and noise beeps, or a live 3D Hi-Res picture with soft chords.
 - **10,000 landscapes** made by the original's generator, each with its own 8-digit secret code. Codes you win are remembered; `Tab` on the secret code screen fills in any code.
-- **The scanner box** shows when an enemy can see your robot (meanies may follow) or your square (it is draining you).
+- **The scanner box** shows when an enemy can see your robot (meanies may follow) or your square (it is about to drain you, or is doing so). A controller rumbles with it, harder as the draining gets nearer.
 - **Training mode (`F11`)**: 25 energy instead of 10, a tenth of the drain, slower meanies, and nothing added to your records.
 - **Experiment lab (`F3`)**: each landscape's height map, its generator's numbers, and all seven objects on a turntable.
 - **Aiming**: seven aiming speeds (`-` / `=`), `Shift` for slow, careful movement, and keys that start slowly when tapped.
 - **Timing**: smooth 60 fps or the BBC's own 12.5 Hz (`F5`).
-- **Controllers**: Xbox and PlayStation (DualShock 4 / DualSense), with speed proportional to stick travel, trigger fine and fast aim, and rumble.
+- **Controllers**: Xbox and PlayStation (DualShock 4 / DualSense), with fine aim for a small push of the stick and a quick turn for a full one, trigger fine and fast aim, and rumble.
 
 ## Controls
 

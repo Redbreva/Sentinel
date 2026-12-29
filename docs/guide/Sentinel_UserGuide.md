@@ -39,7 +39,7 @@ The title screen shows the Sentinel on its tower, your upcoming landscape and it
 
 ## Looking Around & Energy
 
-Hold **S** / **D** (or **←** / **→**) to turn and **L** / **,** (or **↑** / **↓**) to look up or down. Hold **Shift** for fine movement, or press **U** for a U-turn. Press **Space** to raise the **sights**; pushing the cross to the screen edge turns the view.
+Hold **S** / **D** (or **←** / **→**) to turn and **L** / **,** (or **↑** / **↓**) to look up or down. Hold **Shift** for fine movement, or press **U** for a U-turn. Press **Space** to raise the **sights**; pushing the cross to the screen edge turns the view. They stay up, even when you transfer, until you press **Space** again or the landscape ends.
 
 Everything on the landscape is made of energy (you begin with **10**):
 
@@ -137,7 +137,7 @@ Connect by USB or Bluetooth before or during play; the controller name appears o
 | Menu / Options | Pause |
 | Stick click / Touchpad / Share | U-turn |
 
-Supported controllers rumble when you are absorbed.
+The further you push a stick, the faster you turn. Supported controllers rumble while an enemy is scanning you, gently at first and harder as the draining gets nearer, and once more when you are absorbed.
 
 # Display, Audio & Saves
 

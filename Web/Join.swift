@@ -27,8 +27,19 @@ class Player {
         game = SentinelApp(savesDir: Player.saves, initialHires: UserDefaults.standard.bool(forKey: "hiresMode"), initialLandscape: 0, soundOutput: audio)
         game.controller.source = { [weak self] in self?.pad.read() ?? GamepadState() }
         game.controller.rumbleSink = { [weak self] lo, hi, ms in self?.pad.rumble(low: lo, high: hi, ms: ms) }
+        game.controller.humSink = { [weak self] level in self?.hum(level) }
         game.onFullscreen = { _ in js_fullscreen() }
     }
+
+    /// The steady rumble. A browser can only be asked for one of a set length, each taking over from the last, so it is asked for
+    /// again before that has run out.
+    func hum(_ level: Float) {
+        humming = level
+        guard level > 0, WebClock.now >= humDue || WebClock.now < humDue - 1 else { return }
+        humDue = WebClock.now + 0.1
+        pad.rumble(low: level, high: level * 0.25, ms: 250)
+    }
+    var humming: Float = 0, humDue = 0.0
 }
 
 func makeGame() -> PaintedGame { AppDelegate() }
@@ -83,7 +94,8 @@ extension AppDelegate: PaintedGame {
 
     /// 0 the landscapes conquered, 1 the energy, 2 the landscape, 3 the things standing on it, 8 the page: title, code, preview, playing, outcome or
     /// lab; 9 how far up the player looks, 10 whether the sights are up, 11 the aiming speed in hundredths, 12 whether training, 13 the
-    /// frames a second, 14 whether the sound is on, 15 which page is over the title, 16 how many secret codes are known, 17 whether it was won.
+    /// frames a second, 14 whether the sound is on, 15 which page is over the title, 16 how many secret codes are known, 17 whether it was won, 18 how strongly the controller
+    /// hums, 19 what the scanner shows.
     func testState(_ which: Int32) -> Double {
         let s = game.sim
         switch which {
@@ -105,6 +117,8 @@ extension AppDelegate: PaintedGame {
         case 15: return Double([FrontPage.Page.title, .controls, .briefing].firstIndex(of: game.titlePage)!)
         case 16: return Double(game.unlockedCodes.count)
         case 17: return s.levelWon ? 1 : 0
+        case 18: return Double(humming)
+        case 19: return Double(s.exposureLevel)
         default: return 0
         }
     }

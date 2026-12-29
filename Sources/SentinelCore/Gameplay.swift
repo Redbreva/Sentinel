@@ -34,6 +34,10 @@ public enum View {
     static let sightsSpeedX = 0.75, sightsSpeedY = 1.35
     /// Panning, in 256ths of a turn and degrees a second; and when the sights push at their limit.
     static let panYaw = 24.0, panPitch = 20.0, pushYaw = 20.0, pushPitch = 12.0
+    /// What a stick pushed all the way adds to those speeds, once over: panning, the sights going across, and the view as
+    /// they push it. It goes with the square of the push, so small movements stay as fine as the keys'. All the way
+    /// round takes 4 seconds, or 5 with the sights at the edge.
+    static let panHaste = 1.7, sightsHaste = 0.6, pushHaste = 1.0
     /// Looking up and down goes as far as it did with the taller view of versions 1 and 2.
     static let lowestPitch = -62.0, highestPitch = 52.0
     /// The BBC measured pitch to three units above the bottom of the screen; this is from there to
@@ -218,31 +222,34 @@ public final class SentinelGameplay {
         if let i = objects.firstIndex(where: { $0.objId == playerRobotId }) { objects[i].yaw = cameraYaw }
     }
 
-    public func panOrMoveSights(_ yawInput: Double, _ pitchInput: Double, _ dt: Double) {
+    /// `haste` is how far a stick is pushed each way, from 0 to 1; the keys have none.
+    public func panOrMoveSights(_ yawInput: Double, _ pitchInput: Double, _ dt: Double, haste: (yaw: Double, pitch: Double) = (0, 0)) {
         if abs(yawInput) < 1e-4 && abs(pitchInput) < 1e-4 { return }
+        let hasteX = haste.yaw * haste.yaw, hasteY = haste.pitch * haste.pitch
         if !sightsVisible {
-            cameraYaw = remEuclid(cameraYaw + yawInput * View.panYaw * dt, 256.0)
-            cameraPitch = clampD(cameraPitch + pitchInput * View.panPitch * dt, View.lowestPitch, View.highestPitch)
+            cameraYaw = remEuclid(cameraYaw + yawInput * View.panYaw * (1 + View.panHaste * hasteX) * dt, 256.0)
+            cameraPitch = clampD(cameraPitch + pitchInput * View.panPitch * (1 + View.panHaste * hasteY) * dt, View.lowestPitch, View.highestPitch)
         } else {
-            sightsX += yawInput * View.sightsSpeedX * dt
+            let pushYaw = View.pushYaw * (1 + View.pushHaste * hasteX), pushPitch = View.pushPitch * (1 + View.pushHaste * hasteY)
+            sightsX += yawInput * View.sightsSpeedX * (1 + View.sightsHaste * hasteX) * dt
             sightsY += pitchInput * View.sightsSpeedY * dt
             if sightsX > 0.72 {
                 let overflow = sightsX - 0.72
                 sightsX = 0.72
-                cameraYaw = remEuclid(cameraYaw + overflow * View.pushYaw, 256.0)
+                cameraYaw = remEuclid(cameraYaw + overflow * pushYaw, 256.0)
             } else if sightsX < -0.72 {
                 let overflow = sightsX + 0.72
                 sightsX = -0.72
-                cameraYaw = remEuclid(cameraYaw + overflow * View.pushYaw, 256.0)
+                cameraYaw = remEuclid(cameraYaw + overflow * pushYaw, 256.0)
             }
             if sightsY > 0.62 {
                 let overflow = sightsY - 0.62
                 sightsY = 0.62
-                cameraPitch = fminD(cameraPitch + overflow * View.pushPitch, View.highestPitch)
+                cameraPitch = fminD(cameraPitch + overflow * pushPitch, View.highestPitch)
             } else if sightsY < -0.62 {
                 let overflow = sightsY + 0.62
                 sightsY = -0.62
-                cameraPitch = fmaxD(cameraPitch + overflow * View.pushPitch, View.lowestPitch)
+                cameraPitch = fmaxD(cameraPitch + overflow * pushPitch, View.lowestPitch)
             }
         }
         syncPlayerRobotYaw()
@@ -508,9 +515,10 @@ public final class SentinelGameplay {
         cameraPitch = View.startingPitch
         playerTx = target.tx
         playerTz = target.tz
-        sightsVisible = false
+        // The sights stay as they were, up or down, and go back to the middle
         sightsX = 0
         sightsY = 0
+        losePlayer()
         soundEvents.append("transfer")
         if objectsOnTile(playerTx, playerTz).contains(where: { $0.objType == .pedestal }) {
             completeLandscape()
@@ -541,10 +549,9 @@ public final class SentinelGameplay {
         cameraPitch = View.startingPitch
         playerTx = choice.tx
         playerTz = choice.tz
-        sightsVisible = false
         sightsX = 0
         sightsY = 0
-        exposureLevel = 0
+        losePlayer()
         soundEvents.append("hyperspace")
         setStatusSnd("HYPERSPACE TO ALTITUDE \(choice.baseAltitude)", nil)
         lastGazeHit = followGazeVector()

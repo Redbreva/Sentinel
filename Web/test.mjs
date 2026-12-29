@@ -37,10 +37,27 @@ export default {
     await tap('KeyR', 'r'); check('R makes a robot', (await is(1)) === energy - 5 && (await is(3)) === things + 2, 'energy ' + await is(1));
     await sleep(1500);
     await tap('KeyA', 'a'); check('A absorbs it', (await is(1)) === energy - 2, 'energy ' + await is(1));
-    await sleep(1500); await tap('KeyR', 'r'); await sleep(1500); await tap('KeyQ', 'q'); await sleep(300); await picture('transferred');
+    await sleep(1500); await tap('KeyR', 'r'); await sleep(1500); await tap('KeyQ', 'q'); await sleep(300); check('Q transfers, and the sights stay up', (await is(10)) === 1); await picture('transferred');
     await tap('KeyU', 'u'); await sleep(600); await picture('looking_back');
     await tap('KeyP', 'p'); check('P pauses', (await is(6)) === 1); await tap('KeyP', 'p'); check('and carries on', (await is(6)) === 0);
     await js(this.steady); await tap('KeyT', 't'); await tap('KeyH', 'h'); await sleep(300); check('H costs three', (await is(1)) <= energy - 3, 'energy ' + await is(1));
+    // Being scanned: the controller hums, low at first and then harder until the draining starts, in rumbles that each start before the last ends
+    await set(0, 4321);
+    await js("window.pad = { index: 0, connected: true, mapping: 'standard', id: 'DualSense Wireless Controller (Vendor: 054c)', axes: [0,0,0,0], buttons: Array.from({ length: 17 }, () => ({ value: 0 })), vibrationActuator: { playEffect: async (_, e) => { hums.push([frame, e.strongMagnitude, e.duration]); } } }; window.hums = []; window.frame = 0; navigator.getGamepads = () => [window.pad]");
+    await sleep(200); await tap('KeyU', 'u');
+    const seen = await js(`(() => {
+      const g = webGame.game, draw = webGame.renderer.draw, levels = []; let agree = true;
+      window.testHold = true; webGame.renderer.draw = () => {}; pad.axes[1] = 0.5; webGame.step(1/60); webGame.step(1/60); pad.axes[1] = 0; hums.length = 0;
+      for (; frame < 30000 && g.test_state(8) === 3; frame++) { webGame.step(1/60); levels.push(g.test_state(18)); if (g.test_state(8) === 3 && (g.test_state(18) > 0) !== (g.test_state(19) > 0)) agree = false; }
+      const end = g.test_state(18); webGame.renderer.draw = draw; window.testHold = false;
+      const on = levels.findIndex(l => l > 0), full = levels.indexOf(1);
+      const run = hums.filter(h => h[0] >= on && h[0] <= full);
+      return { agree, end, first: levels[on], wait: (full - on) / 60, calls: run.length, rising: run.every((h, i) => !i || h[1] >= run[i-1][1]), from: run[0]?.[1], to: run.at(-1)?.[1],
+        gap: Math.max(...run.slice(1).map((h, i) => h[0] - run[i][0])) / 60 * 1000, length: run[0]?.[2] };
+    })()`);
+    check('the controller hums while being scanned, harder and harder', seen.rising && seen.from < .3 && seen.to > .8 && seen.calls > 30 && seen.gap < seen.length, JSON.stringify(seen));
+    check('when the scanner shows it, and not once it is over', seen.agree && seen.end === 0);
+    await js('navigator.getGamepads = () => []'); await sleep(200);
     // The function keys, and the digits that stand in for them
     await js(this.steady);
     await tap('F6', 'F6'); check('F6 raises the sights', (await is(10)) === 1); await tap('Digit6', '6'); check('6 does the same', (await is(10)) === 0);

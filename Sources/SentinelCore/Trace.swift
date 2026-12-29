@@ -169,6 +169,11 @@ public enum Trace {
         let app = SentinelApp(savesDir: work.appendingPathComponent("SAVES"), initialHires: false, initialLandscape: 0, soundOutput: sound)
         app.controller.source = { pad }
         app.controller.rumbleSink = { lo, hi, ms in painter.lines.append("RUMBLE \(bitsF(lo)) \(bitsF(hi)) \(ms)") }
+        var hum: Float = 0
+        app.controller.humSink = { level in
+            if level != hum { painter.lines.append("HUM \(bitsF(level))") }
+            hum = level
+        }
         out += painter.lines
         painter.lines.removeAll()
 
@@ -274,7 +279,7 @@ public enum Trace {
                     + "\(bitsD(o.ditherProgress)) \(dm) \(b(o.targetLocked))\(b(o.seeingPlayerTile))\(b(o.seeingPlayerRobot)) "
                     + "+\(o.stored)")
             }
-            for l in draw where l.hasPrefix("SND") || l.hasPrefix("RUMBLE") || l.hasPrefix("FB") { out.append("  \(l)") }
+            for l in draw where l.hasPrefix("SND") || l.hasPrefix("RUMBLE") || l.hasPrefix("HUM") || l.hasPrefix("FB") { out.append("  \(l)") }
             out.append("  draw \(draw.count) \(hex16(fnvLines(draw)))")
             if dumpDraw == fr { for l in draw { out.append("    \(l)") } }
         }

@@ -39,7 +39,9 @@ final class Gamepad {
     let controllerMonitor = BBCControllerMonitor()
     var hasController: Bool { controllerMonitor.hasController }
     var controllerBattery: BBCControllerBattery? { controllerMonitor.battery }
-    private var hapticEngine: CHHapticEngine?
+    private var hapticEngine: CHHapticEngine? { didSet { if hapticEngine == nil { humPlayer = nil } } }
+    private var humPlayer: CHHapticAdvancedPatternPlayer?
+    private var humLevel: Float = 0
     private weak var hapticController: GCController?
 
     private func current() -> GCController? {
@@ -90,16 +92,50 @@ final class Gamepad {
         return p
     }
 
-    func rumble(low: Float, high: Float, ms: Int) {
-        guard let c = current(), let haptics = c.haptics else { return }
+    /// The controller's rumble motors, started when first needed.
+    private func motors() -> CHHapticEngine? {
+        guard let c = current(), let haptics = c.haptics else { return nil }
         if hapticEngine == nil || hapticController !== c {
+            humPlayer = nil
             hapticEngine = haptics.createEngine(withLocality: .default)
             hapticController = c
-            guard let engine = hapticEngine else { return }
-            engine.stoppedHandler = { [weak self] _ in self?.hapticEngine = nil }
-            do { try engine.start() } catch { hapticEngine = nil; return }
+            guard let engine = hapticEngine else { return nil }
+            engine.stoppedHandler = { [weak self, weak engine] _ in
+                DispatchQueue.main.async { if let self, self.hapticEngine === engine { self.hapticEngine = nil } }
+            }
+            do { try engine.start() } catch { hapticEngine = nil }
         }
-        guard let engine = hapticEngine else { return }
+        return hapticEngine
+    }
+
+    /// A steady rumble whose strength follows `level`, 0 to 1; asked for every frame, and sent on when it changes.
+    func hum(_ level: Float) {
+        let level = max(0, min(1, level))
+        if level == 0, humPlayer == nil { return }
+        guard let engine = motors() else { return }
+        do {
+            if humPlayer == nil {
+                let ev = CHHapticEvent(eventType: .hapticContinuous,
+                                       parameters: [CHHapticEventParameter(parameterID: .hapticIntensity, value: 1),
+                                                    CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.2)],
+                                       relativeTime: 0, duration: 100)
+                let player = try engine.makeAdvancedPlayer(with: CHHapticPattern(events: [ev], parameters: []))
+                player.loopEnabled = true
+                try player.start(atTime: CHHapticTimeImmediate)
+                humPlayer = player
+                humLevel = -1
+            }
+            guard level != humLevel else { return }
+            humLevel = level
+            try humPlayer?.sendParameters([CHHapticDynamicParameter(parameterID: .hapticIntensityControl, value: level, relativeTime: 0)],
+                                          atTime: CHHapticTimeImmediate)
+        } catch {
+            hapticEngine = nil
+        }
+    }
+
+    func rumble(low: Float, high: Float, ms: Int) {
+        guard let engine = motors() else { return }
         let lo = max(0, min(1, low)), hi = max(0, min(1, high))
         let intensity = max(lo, hi)
         let sharpness = (lo + hi) > 0.001 ? hi / (lo + hi) : 0.5

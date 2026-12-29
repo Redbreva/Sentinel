@@ -19,7 +19,6 @@
 350 key r
 384 aim 9 7 top
 404 key q
-419 key space
 438 aim 8 17 top
 458 key a
 492 aim 20 18 top
@@ -52,7 +51,6 @@
 1214 key r
 1248 aim 4 1 top
 1268 key q
-1283 key space
 1302 aim 9 7 top
 1322 key a
 1356 aim 9 7 top

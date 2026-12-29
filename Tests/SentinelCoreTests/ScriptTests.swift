@@ -2,7 +2,8 @@
 // drawing, sound, rumble) shows here. Pin new values only when the change was meant, and look
 // at the pictures first. Up to version 2.2 the pins were the logs of the v1.0 Rust version;
 // version 2.3 gave the game the BBC's own landscapes, view, heights and enemies, which
-// PlayTests checks directly. The new title page of December 2026 changed the drawing of the title's frames alone. Each hash is the FNV-1a hash of the log's lines, each followed by
+// PlayTests checks directly. The new title page of December 2026 changed the drawing of the title's frames alone;
+// the quicker stick, and the sights staying up on moving to another robot, changed what follows those alone. Each hash is the FNV-1a hash of the log's lines, each followed by
 // a newline. The scripts are in Tests/TraceScripts.
 
 import Foundation
@@ -43,11 +44,11 @@ final class ScriptTests: XCTestCase {
 
     func testEveryLandscape() { check("gen", Trace.gen(), 10554, "407075dccb7c83a8") }
 
-    func testGameLogicScenarios() { check("sim", Trace.sim(), 24797, "dbea4ac8c5b3e928") }
+    func testGameLogicScenarios() { check("sim", Trace.sim(), 24797, "7482b6679f11b3a5") }
 
     /// Title, secret codes, play, panning, sights, actions, pause, function keys, the lab,
     /// a controller, key-strip clicks, Hi-Res and other frame rates.
-    func testScriptedPlay() throws { check("ui", try play("ui", 3200), 73556, "0c4bf0b651e663bc") }
+    func testScriptedPlay() throws { check("ui", try play("ui", 3200), 73556, "b2dfac69f36ab9e6") }
 
     /// A forced win and the records it saves, then a fresh start that reads them back.
     func testWinAndRecords() throws {
@@ -62,6 +63,6 @@ final class ScriptTests: XCTestCase {
     func testWinningByPlay() throws {
         let log = try play("ui5", 1854)
         XCTAssertTrue(log.contains { $0.contains("LANDSCAPE 0000 CONQUERED!") })
-        check("ui5", log, 43693, "5e7bfa4a8265a96a")
+        check("ui5", log, 43691, "ab074af85a4af792")
     }
 }

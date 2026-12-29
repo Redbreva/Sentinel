@@ -110,6 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         super.init()
         game.controller.source = { [weak self] in self?.pad.read() ?? GamepadState() }
         game.controller.rumbleSink = { [weak self] lo, hi, ms in self?.pad.rumble(low: lo, high: hi, ms: ms) }
+        game.controller.humSink = { [weak self] level in self?.pad.hum(level) }
         game.onFullscreen = { [weak self] on in
             guard let w = self?.window else { return }
             if w.styleMask.contains(.fullScreen) != on { w.toggleFullScreen(nil) }

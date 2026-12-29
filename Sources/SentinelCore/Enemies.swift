@@ -127,6 +127,24 @@ extension SentinelGameplay {
         objects[i].targetLocked = objects[i].seeingPlayerTile
     }
 
+    /// The player has gone to another robot, which no enemy has seen yet.
+    func losePlayer() {
+        for i in objects.indices { see(i, nil) }
+        exposureLevel = 0
+    }
+
+    /// How near the player is to being drained, from 0 for unseen to 1 for being drained: what the controller's rumble
+    /// follows. It is above 0 whenever the scanner shows something, and climbs through an enemy's seven seconds' wait. With only
+    /// the player's head in sight, or with a meanie about, it goes no higher than a half.
+    public var scan: Double {
+        objects.reduce(0) { most, o in
+            if o.objType == .meanie { return fmaxD(most, 0.5) }
+            guard o.seeingPlayerRobot else { return most }
+            let waited = o.drainTimer == 0 ? 0 : Double(Self.beforeDraining - o.drainTimer) / Double(Self.beforeDraining - 1)
+            return fmaxD(most, o.seeingPlayerTile ? 0.2 + 0.8 * waited : 0.12 + 0.38 * waited)
+        }
+    }
+
     // MARK: Draining
 
     private func drainPlayer(by i: Int) {

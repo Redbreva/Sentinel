@@ -22,7 +22,7 @@
 | `=` / `+` / `]` | Aiming speed up |
 | `Esc` | Back to the title screen (on the title screen, quit; with a page open, close it) |
 
-The sights move the view when pushed to the edge of the screen. Aiming speed has seven steps, 25%, 50%, 75%, 100%, 125%, 150% and 200%, and the app remembers it. A short tap on a turning key starts at 35% speed and reaches full speed after a quarter of a second.
+The sights stay up, or down, until you change them, also when you transfer or are thrown through hyperspace; each landscape starts with them down. They move the view when pushed to the edge of the screen. Aiming speed has seven steps, 25%, 50%, 75%, 100%, 125%, 150% and 200%, and the app remembers it. A short tap on a turning key starts at 35% speed and reaches full speed after a quarter of a second.
 
 On the title screen, `Space` or `Return` starts, `C` opens the secret code screen, `F6` lists the controls and `F7` is a short briefing (the same key again, or `Esc`, closes them). On the secret code screen, type the landscape number and its code: `Tab` fills in the right code, `↑` / `↓` move between the boxes, `Backspace` rubs out, `Return` accepts and `Esc` goes back.
 
@@ -47,12 +47,12 @@ Press the key, or click its button on the red strip under the picture. Each butt
 
 ## Xbox and PlayStation Controllers
 
-Speed is proportional to how far you push a stick.
+The further you push a stick, the faster you turn: slowly and finely for a small push, and with the stick right over, all the way round in 4 seconds, or about 5 with the sights up.
 
 | Control | Action |
 |---|---|
 | Left stick | Turn and look, or move the sights |
-| Right stick | The same at 75% speed |
+| Right stick | The same, more slowly |
 | D-pad | Small, slow moves (40% speed) |
 | `LT` / `L2` | Slower aiming, down to 30% when fully pressed |
 | `RT` / `R2` | Faster aiming, up to 150% when fully pressed |
@@ -66,7 +66,7 @@ Speed is proportional to how far you push a stick.
 | `Menu` / `Options` | Pause / resume; start, go in, carry on |
 | Either stick click, the touchpad, `Share`, or the `Xbox` / `PS` button | U-turn |
 
-The controller rumbles, if it can, when you are absorbed.
+The controller rumbles, if it can, while an enemy is scanning you: gently when it first sees you, then harder and harder until it starts to drain you seven seconds later. If it sees only your head, or there is a meanie about, the rumble goes no higher than half. It stops when you are out of sight, and while you play with the keyboard. There is one more rumble when you are absorbed.
 
 ## Window
 

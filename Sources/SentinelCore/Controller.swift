@@ -40,6 +40,10 @@ public final class SentinelController {
     /// Reads the controller (the app's GameController reader, or the trace's script).
     public var source: () -> GamepadState = { GamepadState() }
     public var rumbleSink: (Float, Float, Int) -> Void = { _, _, _ in }
+    /// Told every frame how strongly to rumble until the next one, 0 to 1.
+    public var humSink: (Float) -> Void = { _ in }
+    /// Whether the player last used the controller, not the keyboard: one left on the desk should not hum.
+    var inUse = false
 
     public init(deadzone: Double) { self.deadzone = deadzone }
 
@@ -80,10 +84,13 @@ public final class SentinelController {
     func pollDevice() {
         raw = source()
         controllerName = raw.connected ? shortControllerName(raw.name) : "NONE"
+        if !raw.connected { inUse = false }
+        else if raw.buttons != 0 || [raw.lx, raw.ly, raw.rx, raw.ry, raw.l2, raw.r2].contains(where: { abs($0) > 0.25 }) { inUse = true }
     }
 
-    /// Keyboard (held S/D/L/, or arrows, Shift for fine aim) and controller panning.
-    func panAxes(_ input: FrameInput, _ dt: Double) -> (Double, Double) {
+    /// Keyboard (held S/D/L/, or arrows, Shift for fine aim) and controller panning, and how far a stick is pushed each way.
+    func panAxes(_ input: FrameInput, _ dt: Double) -> (yaw: Double, pitch: Double, haste: (yaw: Double, pitch: Double)) {
+        var haste = (yaw: 0.0, pitch: 0.0)
         var kbYaw = 0.0, kbPitch = 0.0
         if input.down(.s) || input.down(.left) { kbYaw -= 1 }
         if input.down(.d) || input.down(.right) { kbYaw += 1 }
@@ -116,21 +123,22 @@ public final class SentinelController {
             let stickX = abs(lx) >= abs(rx * 0.75) ? lx : rx * 0.75
             let stickY = abs(ly) >= abs(ry * 0.75) ? ly : ry * 0.75
             let l2 = fmaxD(Double(raw.l2), 0), r2 = fmaxD(Double(raw.r2), 0)
-            let trig = (1.0 - 0.70 * l2) * (1.0 + 0.50 * r2)
+            let careful = 1.0 - 0.70 * l2
+            let trig = careful * (1.0 + 0.50 * r2)
             let stickYaw = stickX * trig * aimSensitivity
             let stickPitch = stickY * trig * aimSensitivity
-            if abs(stickYaw) > abs(yaw) { yaw = stickYaw }
-            if abs(stickPitch) > abs(pitch) { pitch = stickPitch }
+            if abs(stickYaw) > abs(yaw) { yaw = stickYaw; haste.yaw = fminD(abs(stickX) * careful, 1.0) }
+            if abs(stickPitch) > abs(pitch) { pitch = stickPitch; haste.pitch = fminD(abs(stickY) * careful, 1.0) }
             let b = raw.buttons
             var dx = 0.0, dy = 0.0
             if b & (1 << 11) != 0 { dy += 1 }
             if b & (1 << 12) != 0 { dy -= 1 }
             if b & (1 << 13) != 0 { dx -= 1 }
             if b & (1 << 14) != 0 { dx += 1 }
-            if dx != 0 { yaw = dx * 0.40 * aimSensitivity }
-            if dy != 0 { pitch = dy * 0.40 * aimSensitivity }
+            if dx != 0 { yaw = dx * 0.40 * aimSensitivity; haste.yaw = 0 }
+            if dy != 0 { pitch = dy * 0.40 * aimSensitivity; haste.pitch = 0 }
         }
-        return (clampD(yaw, -2.0, 2.0), clampD(pitch, -2.0, 2.0))
+        return (clampD(yaw, -2.0, 2.0), clampD(pitch, -2.0, 2.0), haste)
     }
 
     func pollGamepadActions() -> [String] {
@@ -156,4 +164,5 @@ public final class SentinelController {
     }
 
     func rumble(_ low: Float, _ high: Float, _ ms: Int) { rumbleSink(low, high, ms) }
+    func hum(_ level: Double) { humSink(inUse ? Float(level) : 0) }
 }

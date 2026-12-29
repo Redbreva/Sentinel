@@ -210,6 +210,7 @@ public final class SentinelApp {
                                                   (.f7, 7), (.f8, 8), (.f9, 9), (.f10, 10), (.f11, 11), (.f12, 12)]
 
     func handleKeyboard(_ i: FrameInput) {
+        if !i.presses.isEmpty { controller.inUse = false }
         for (k, f) in Self.fKeys where i.pressed(k) {
             triggerFunctionKey(f)
             return
@@ -323,8 +324,8 @@ public final class SentinelApp {
 
         if state == .playing && !paused {
             if let i {
-                let (yawIn, pitchIn) = controller.panAxes(i, dt)
-                sim.panOrMoveSights(yawIn, pitchIn, dt)
+                let (yawIn, pitchIn, haste) = controller.panAxes(i, dt)
+                sim.panOrMoveSights(yawIn, pitchIn, dt, haste: haste)
             }
             sim.update(dt)
             sound.flushEvents(&sim.soundEvents)
@@ -343,6 +344,7 @@ public final class SentinelApp {
                 state = .outcome
             }
         }
+        controller.hum(state == .playing && !paused ? sim.scan : 0)
     }
 
     /// The collection's standard frame: 1024x832 scaled to fit the window and centred, a

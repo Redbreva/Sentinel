@@ -141,6 +141,119 @@ final class PlayTests: XCTestCase {
         XCTAssertNil(s.activeMeanieId, "a tree again once the player has gone")
     }
 
+    // MARK: Sights, stick and rumble
+
+    /// The sights go up and down when the player says so, and not by themselves on moving to another robot.
+    func testSightsStayUp() {
+        let s = watched()
+        s.playerEnergy = 30
+        let t = s.landscape.tiles.joined().first { $0.isFlat && s.objectsOnTile($0.tx, $0.tz).isEmpty && s.canSeeTileSurface($0.tx, $0.tz) }!
+        s.toggleSights()
+        s.aimAtTile(t.tx, t.tz, false)
+        XCTAssertNotNil(s.actionCreate(.robot), s.statusMessage)
+        _ = run(s, 1)
+        XCTAssertGreaterThan(s.scan, 0)
+        s.aimAtTile(t.tx, t.tz, true)
+        XCTAssertTrue(s.actionTransfer(), s.statusMessage)
+        XCTAssertTrue(s.sightsVisible)
+        XCTAssertEqual([s.sightsX, s.sightsY, s.scan], [0, 0, 0])
+        XCTAssertTrue(s.actionHyperspace(), s.statusMessage)
+        XCTAssertTrue(s.sightsVisible)
+        s.toggleSights()
+        XCTAssertTrue(s.actionHyperspace(), s.statusMessage)
+        XCTAssertFalse(s.sightsVisible)
+    }
+
+    /// Seconds for a full turn, with the sights down and with them at the edge. A stick pushed all the way is much
+    /// quicker than the keys; pushed a little, or with L2 held, it is as fine as it was.
+    func testStickTurning() {
+        func turn(sights: Bool, stick: Float, l2: Float = 0) -> Double {
+            let c = SentinelController(deadzone: 0.10), s = SentinelGameplay(0, authenticFPS: false, trainingMode: false)
+            var pad = GamepadState()
+            pad.connected = true; pad.lx = stick; pad.l2 = l2
+            c.source = { pad }
+            _ = c.pollGamepadActions()
+            if sights { s.toggleSights(); s.sightsX = 0.72 }
+            var i = FrameInput()
+            if stick == 0 { i.keysDown = [.right] }
+            var by = 0.0
+            for _ in 0 ..< 60 {
+                let yaw = s.cameraYaw, (x, y, haste) = c.panAxes(i, 1.0 / 60)
+                s.panOrMoveSights(x, y, 1.0 / 60, haste: haste)
+                by += remEuclid(s.cameraYaw - yaw, 256)
+            }
+            return 256 / by
+        }
+        XCTAssertEqual(turn(sights: false, stick: 1), 3.95, accuracy: 0.05)
+        XCTAssertEqual(turn(sights: true, stick: 1), 5.3, accuracy: 0.1)
+        XCTAssertEqual(turn(sights: false, stick: 0), 11.5, accuracy: 0.5)
+        XCTAssertEqual(turn(sights: true, stick: 0), 18.4, accuracy: 0.8)
+        XCTAssertGreaterThan(turn(sights: false, stick: 0.4), 45)          // 50 without the haste
+        XCTAssertGreaterThan(turn(sights: false, stick: 1, l2: 1), 30)
+    }
+
+    /// The rumble starts low when an enemy first sees the player's square, climbs through its seven seconds' wait and is
+    /// at its strongest when the draining starts. It is there whenever the scanner shows something, and only then.
+    func testScanClimbs() {
+        let s = watched()
+        s.uTurn()
+        var last = 0.0, levels: [Double] = []
+        while s.playerEnergy == 10 {
+            _ = run(s, 1.0 / 60)
+            XCTAssertEqual(s.scan > 0, s.exposureLevel > 0)
+            XCTAssertGreaterThanOrEqual(s.scan, last)
+            last = s.scan
+            if last > 0, last != levels.last { levels.append(last) }
+        }
+        XCTAssertEqual(levels.first!, 0.2, accuracy: 0.02)
+        XCTAssertEqual(last, 1)
+        XCTAssertGreaterThan(levels.count, 100)
+        XCTAssertLessThan(zip(levels, levels.dropFirst()).map { $1 - $0 }.max()!, 0.03)
+        _ = run(s, 4)
+        XCTAssertEqual(s.scan, 1)
+
+        let h = watched(half: true)
+        h.uTurn()
+        var most = 0.0
+        _ = run(h, 20) { most = max(most, h.scan); return h.activeMeanieId != nil }
+        XCTAssertEqual(most, 0.5, accuracy: 0.02)
+    }
+
+    /// The controller hums while its player is in sight: not when paused, back at the title, or playing with the keys.
+    func testHumming() {
+        let app = SentinelApp(savesDir: nil, initialHires: false, initialLandscape: 0, soundOutput: nil)
+        var pad = GamepadState(), hum: Float = -1
+        app.controller.source = { pad }
+        app.controller.humSink = { hum = $0 }
+        func frame(_ k: GameKey? = nil) {
+            var i = FrameInput()
+            if let k { i.presses = [k] }
+            app.frame(i, TracePainter(), FRect.fromMinSize(Pos2(0, 0), windowW, windowH), 1.0 / 60)
+        }
+        app.startLandscape(0)
+        app.state = .playing
+        frame(); XCTAssertEqual(hum, 0)
+        let e = app.sim.objects.firstIndex { $0.objType == .sentinel }!
+        app.sim.objects[e].seeingPlayerTile = true
+        app.sim.objects[e].seeingPlayerRobot = true
+        frame(); XCTAssertEqual(hum, 0, "no controller")
+        pad.connected = true
+        frame(); XCTAssertEqual(hum, 0, "not used yet")
+        pad.lx = 0.9
+        frame(); XCTAssertEqual(hum, 0.2, accuracy: 0.001)
+        pad.lx = 0
+        frame(); XCTAssertEqual(hum, 0.2, accuracy: 0.001)
+        app.paused = true
+        frame(); XCTAssertEqual(hum, 0, "paused")
+        app.paused = false
+        frame(); XCTAssertGreaterThan(hum, 0)
+        frame(.u); XCTAssertEqual(hum, 0, "on the keys")
+        pad.buttons = 1 << 11
+        frame()
+        app.state = .title
+        frame(); XCTAssertEqual(hum, 0, "at the title")
+    }
+
     func testBareBoulderIsDrained() {
         let s = watched()
         let p = s.objects.firstIndex { $0.objId == s.playerRobotId }!
